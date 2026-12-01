@@ -14,7 +14,9 @@ Everything runs on your PC. Background removal uses an on-device AI model, and n
 2. Run `Wheelhouse-Setup-…-x64.exe` (most PCs) or `…-arm64.exe` (Arm laptops such as Surface Pro X or Snapdragon PCs).
 3. The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Choose **More info ▸ Run anyway**.
 
-It installs for your user account only (no administrator password needed) and makes `.wheelhouse` files open in Wheelhouse.
+It installs for your user account only (no administrator password needed), makes `.wheelhouse` files open in Wheelhouse, and adds Wheelhouse to File Explorer's **Open with** menu for SVGs and images (which start a new design) without making it their default app.
+
+HEIC photos (what iPhones take) open once Windows has Microsoft's free **HEIF Image Extensions** from the Microsoft Store (iPhone photos also need **HEVC Video Extensions**); Wheelhouse offers the Store page when it meets one it can't read.
 
 ## Differences from the Mac version
 
@@ -22,14 +24,19 @@ The feature set is the same. Where macOS and Windows do things differently, Whee
 
 | Mac | Windows |
 | --- | --- |
-| ⌘ shortcuts | Ctrl shortcuts (Ctrl+Y or Ctrl+Shift+Z to redo) |
-| Option-drag to duplicate | Ctrl-drag or Alt-drag |
-| Autosave and Versions | Autosave with crash recovery, and **File ▸ Browse Versions…** for earlier saves |
+| ⌘ shortcuts | Ctrl shortcuts (Ctrl+Y or Ctrl+Shift+Z to redo). Ctrl+Alt shortcuts give way while you type in a text field, so AltGr characters (@, €, { …) type normally |
+| Option-drag to duplicate | Alt-drag, or Ctrl-drag once the pointer has moved 8 pixels (Ctrl-click also adds to the selection, so a shaky click doesn't make a copy) |
+| Autosave and Versions | Autosave with crash recovery, and **File ▸ Browse Versions…** for earlier saves. Signing out or restarting Windows keeps unsaved designs for the next launch (Windows first offers to go back and save them) |
+| Windows reopen when the app starts | The designs that were open reopen when Wheelhouse starts without a file (turn off in Settings) |
+| Page Setup | **File ▸ Page Setup…**: paper, orientation, margins and actual size, shrink to fit or fit to page, with a preview. Printing is vector, like the Mac |
+| Colour panel magnifier | **Pick colour from screen** in the colour picker (or press I): click anywhere, or move with the arrow keys and press Enter |
 | Apple Vision background removal | On-device ONNX model (BiRefNet/IS-Net) |
 | Logo folder `~/Desktop/Production Designs/Logo` | `Desktop\Production Designs\Logo` (changeable in Settings) |
 | VoiceOver labels | Narrator / UI Automation names |
 
-Fonts: documents made on a Mac that use Mac-only fonts (such as Helvetica Neue) show with the closest Windows font. Fonts installed on both (Arial, Georgia, Times New Roman, Verdana…) look the same.
+Fonts: documents made on a Mac that use Mac-only fonts (such as Helvetica Neue) show with the closest Windows font. Fonts installed on both (Arial, Georgia, Times New Roman, Verdana…) look the same. Fonts installed "for this user only" work everywhere too, including the font list and text being edited.
+
+While you edit text on the canvas, letter spacing and outlines are hidden until you finish (Windows' text box can't show them); the lines stay exactly where they print.
 
 ## Building
 

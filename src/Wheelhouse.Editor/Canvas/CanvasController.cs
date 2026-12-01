@@ -189,6 +189,22 @@ public sealed class CanvasController : IDisposable
 
     public HandleMetrics Metrics => HandleMetrics.For(_pointerKind);
 
+    /// Least movement (view units) before a Ctrl-drag duplicates. Ctrl-click also adds to the
+    /// selection, so a small tremor during the click must not make a copy; Alt-drag (and Ctrl+Alt)
+    /// duplicate after the normal threshold.
+    public const double ControlDuplicateDistance = 8;
+
+    /// The system's drag distance in view units (Windows' SM_CXDRAG, possibly raised in
+    /// accessibility settings); the host sets it. Ctrl-drags wait for the larger of this and
+    /// <see cref="ControlDuplicateDistance"/>.
+    public double SystemDragDistance { get; set; } = 4;
+
+    /// How far the pointer must move before pressing on an element becomes a move (or a duplicate).
+    public double DragThreshold(CanvasModifiers modifiers) =>
+        modifiers.HasFlag(CanvasModifiers.Control) && !modifiers.HasFlag(CanvasModifiers.Alt)
+            ? Math.Max(Metrics.DragThreshold, Math.Max(SystemDragDistance, ControlDuplicateDistance))
+            : Metrics.DragThreshold;
+
     public CanvasCursor Cursor => _cursor;
 
     /// The text edit in progress, or null.
@@ -582,7 +598,7 @@ public sealed class CanvasController : IDisposable
         {
             case PendingDrag pending:
             {
-                if (viewPoint.DistanceTo(pending.StartView) <= Metrics.DragThreshold) return;
+                if (viewPoint.DistanceTo(pending.StartView) <= DragThreshold(modifiers)) return;
                 if (!Model.SelectedElements.Any(e => !e.IsLocked))
                 {
                     ClearDrag();

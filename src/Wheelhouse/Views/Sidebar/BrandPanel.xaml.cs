@@ -5,7 +5,9 @@ using Wheelhouse.Editor.Panels;
 
 namespace Wheelhouse.Views.Sidebar;
 
-/// The Brand panel (the Mac's BrandPanel and BrandColorsSection).
+/// The Brand panel (the Mac's BrandPanel and BrandColorsSection). It follows the logo library only
+/// while its tab is shown, and catches up when the tab comes back (logos added meanwhile, or a
+/// folder changed in Settings).
 public partial class BrandPanel : UserControl
 {
     LogoPanelViewModel? _logos;
@@ -27,6 +29,10 @@ public partial class BrandPanel : UserControl
 
     /// Stops following the logo library for good (the window closed).
     public void Release() => _logos?.Detach();
+
+    /// The logos the panel is showing (the automated walkthrough checks the panel catches up with
+    /// the library after another tab was shown).
+    internal IReadOnlyList<LogoTile> ShownTiles => LogoGrid.Items.OfType<LogoTile>().ToList();
 
     void LogoClicked(object sender, RoutedEventArgs e)
     {

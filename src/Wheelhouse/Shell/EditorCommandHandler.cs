@@ -40,6 +40,7 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         Do(EditorCommands.CloseWindow, window.Close);
         Do(ApplicationCommands.Save, () => Save());
         Do(EditorCommands.SaveAs, () => SaveAs());
+        Do(EditorCommands.Rename, () => controller.Rename(window), () => !Document.IsUntitled);
         Do(EditorCommands.RevertToSaved, RevertToSaved, () => !Document.IsUntitled && Document.IsDirty);
         Do(EditorCommands.BrowseVersions, () => new VersionsWindow(Document, controller) { Owner = window }.ShowDialog(), () => !Document.IsUntitled);
         Do(EditorCommands.Import, Import);

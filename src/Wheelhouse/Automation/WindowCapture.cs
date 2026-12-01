@@ -42,6 +42,28 @@ static partial class WindowCapture
         return (image.PixelWidth, image.PixelHeight);
     }
 
+    /// Saves an open popup (such as the colour picker) as a PNG: as it looks on screen, or, when the
+    /// screen can't be read, its WPF content drawn on the theme's background.
+    public static (int Width, int Height) SavePopup(FrameworkElement content, string path)
+    {
+        BitmapSource? image = null;
+        if (PresentationSource.FromVisual(content) is HwndSource { Handle: var hwnd } && hwnd != 0 && VisibleBounds(hwnd) is { } bounds)
+        {
+            image = FromScreen(bounds);
+            LastMethod = "screen";
+        }
+        if (image is null || IsBlank(image))
+        {
+            var root = PresentationSource.FromVisual(content)?.RootVisual as FrameworkElement ?? content;
+            image = Render(root, root.ActualWidth, root.ActualHeight,
+                           Application.Current.TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? Brushes.White);
+            LastMethod = "WPF render";
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, BitmapConversion.ToPng(image));
+        return (image.PixelWidth, image.PixelHeight);
+    }
+
     /// The window's rectangle on screen in physical pixels, without the invisible resize borders
     /// (DWM's extended frame bounds), clipped to the desktop.
     static Int32Rect? VisibleBounds(nint hwnd)
@@ -101,19 +123,25 @@ static partial class WindowCapture
     /// The window's WPF content only (no title bar). Always works, so it's the last resort.
     static BitmapSource FromWpf(Window window)
     {
-        var dpi = VisualTreeHelper.GetDpi(window);
         var content = window.Content as FrameworkElement;
         var target = (Visual?)content ?? window;
         double width = content?.ActualWidth ?? window.ActualWidth, height = content?.ActualHeight ?? window.ActualHeight;
+        // The Fluent window background can be see-through (Mica), so draw on the window's brush first.
+        var background = window.Background is SolidColorBrush { Color.A: 255 } solid ? solid
+            : SystemParameters.HighContrast ? SystemColors.WindowBrush
+            : Application.Current.TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? Brushes.White;
+        return Render(target, width, height, background);
+    }
+
+    /// Draws <paramref name="target"/> on <paramref name="background"/> at the screen's resolution.
+    static BitmapSource Render(Visual target, double width, double height, Brush background)
+    {
+        var dpi = VisualTreeHelper.GetDpi(target);
         int pixelWidth = Math.Max(1, (int)Math.Ceiling(width * dpi.DpiScaleX));
         int pixelHeight = Math.Max(1, (int)Math.Ceiling(height * dpi.DpiScaleY));
-        // The Fluent window background can be see-through (Mica), so draw on the window's brush first.
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            var background = window.Background is SolidColorBrush { Color.A: 255 } solid ? solid
-                : SystemParameters.HighContrast ? SystemColors.WindowBrush
-                : Application.Current.TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? Brushes.White;
             context.DrawRectangle(background, null, new Rect(0, 0, width, height));
             context.DrawRectangle(new VisualBrush(target) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
                                   null, new Rect(0, 0, width, height));

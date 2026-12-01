@@ -56,7 +56,11 @@ public partial class CanvasView : UserControl
     public CanvasView(EditorModel model)
     {
         Model = model;
-        Controller = new CanvasController(model);
+        Controller = new CanvasController(model)
+        {
+            // Windows' drag distance (raised in some accessibility setups) sets how far a Ctrl-drag must go.
+            SystemDragDistance = Math.Max(SystemParameters.MinimumHorizontalDragDistance, SystemParameters.MinimumVerticalDragDistance),
+        };
         _painter = new CanvasPainter(Controller);
         InitializeComponent();
         DataContext = model;

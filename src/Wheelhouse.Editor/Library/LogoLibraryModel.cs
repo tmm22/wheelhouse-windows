@@ -9,6 +9,7 @@ namespace Wheelhouse.Editor;
 public sealed class LogoLibraryItem(LogoFile file) : ObservableObject
 {
     SKImage? _thumbnail;
+    bool _thumbnailFailed;
 
     public LogoFile File { get; } = file;
     public string Id => File.Id;
@@ -19,6 +20,13 @@ public sealed class LogoLibraryItem(LogoFile file) : ObservableObject
     {
         get => _thumbnail;
         internal set => SetProperty(ref _thumbnail, value);
+    }
+
+    /// The preview couldn't be drawn (a damaged file, or a HEIC photo without Windows' HEIF extension).
+    public bool ThumbnailFailed
+    {
+        get => _thumbnailFailed;
+        internal set => SetProperty(ref _thumbnailFailed, value);
     }
 }
 
@@ -135,6 +143,7 @@ public sealed class LogoLibraryModel : ObservableObject, IDisposable
                 return;
             }
             item.Thumbnail = image;
+            item.ThumbnailFailed = image is null;
         }
     }
 

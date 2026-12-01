@@ -101,6 +101,7 @@ public sealed partial class EditorModel
         var newElements = new List<Element>();
         var newAssets = new Dictionary<Guid, byte[]>();
         var failures = new List<string>();
+        bool heif = false;
         var center = at ?? InsertionCenter;
         foreach (var path in paths)
         {
@@ -114,10 +115,14 @@ public sealed partial class EditorModel
             catch (Exception error)
             {
                 failures.Add($"{Path.GetFileName(path)}: {error.Message}");
+                heif |= HeifSupport.IsMissingDecoder(error, path);
             }
         }
         Add(newElements, newAssets, paths.Count == 1 ? $"Import {Path.GetFileName(paths[0])}" : "Import Files");
-        if (failures.Count > 0) PresentAlert(new EditorAlert("Some files couldn't be imported", string.Join("\n", failures)));
+        if (failures.Count == 0) return;
+        var details = string.Join("\n", failures);
+        PresentAlert(heif ? new EditorAlert("Some files couldn't be imported", $"{details}\n\n{HeifSupport.Explanation}", HeifSupport.StoreLink, HeifSupport.HevcStoreLink)
+                          : new EditorAlert("Some files couldn't be imported", details));
     }
 
     /// Imports pasted or dropped data (an image, or SVG markup).
@@ -127,6 +132,10 @@ public sealed partial class EditorModel
         {
             var result = Services.Importer.ElementsFromImageData(data, name);
             Add(Place(result, at ?? InsertionCenter), result.Assets, "Paste");
+        }
+        catch (Exception error) when (HeifSupport.IsMissingDecoder(error, name, data))
+        {
+            PresentAlert(new EditorAlert(error.Message, HeifSupport.Explanation, HeifSupport.StoreLink, HeifSupport.HevcStoreLink));
         }
         catch (Exception error)
         {
@@ -602,7 +611,7 @@ public sealed partial class EditorModel
         }
         catch (Exception error)
         {
-            PresentError(error);
+            PresentAlert(HeifSupport.ImportFailure(error.Message, path, error));
         }
     }
 

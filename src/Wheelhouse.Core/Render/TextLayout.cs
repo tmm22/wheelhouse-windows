@@ -175,6 +175,23 @@ public sealed class TextLayout
         return new SizeD(Math.Max(maxWidth, content.FontSize * 0.6), layout.Size.Height);
     }
 
+    /// How lines of the content's own font are spaced, in points: <c>Advance</c> is the distance
+    /// from one baseline to the next ((round(ascent) + round(descent)) × line height + round(leading)),
+    /// <c>FirstBaseline</c> the distance from the top of the box to the first baseline (the extra
+    /// line height goes above each line, as in Core Text). Lines that need taller fallback fonts
+    /// (emoji, other scripts) are spaced further apart. The in-place text editor uses this to put
+    /// its lines exactly where the canvas draws them.
+    public static (double Advance, double FirstBaseline) LineSpacing(TextContent content)
+    {
+        double size = double.IsFinite(content.FontSize) ? Math.Max(0, content.FontSize) : 0;
+        double multiple = double.IsFinite(content.LineHeight) ? content.LineHeight : 1;
+        var (ascent, descent, leading) = FaceData.For(FontResolver.Typeface(content)).RoundedLineMetrics(size);
+        return ((ascent + descent) * multiple + leading, (ascent + descent) * multiple - descent);
+    }
+
+    /// Whether any glyph comes from a colour font (emoji), which is drawn as text rather than outlines.
+    internal bool HasColorGlyphs => data.Glyphs.Value.ColorGlyphs is not null;
+
     /// Drops cached layouts (FontResolver.Refresh calls this after fonts change).
     public static void ClearCache() => LayoutCache.Clear();
 

@@ -94,6 +94,8 @@ public sealed class ColorSources : ObservableObject
     /// Remembers a colour the user picked, for the picker's Recent row.
     public void NoteUsed(RGBAColor color) => Preferences.NoteColorUsed(color);
 
+    /// Follows the design, settings and library again; everything is refreshed, since any of them
+    /// may have changed while this was detached.
     public void Attach()
     {
         if (_attached) return;
@@ -101,6 +103,7 @@ public sealed class ColorSources : ObservableObject
         Model.PropertyChanged += ModelChanged;
         Preferences.PropertyChanged += PreferencesChanged;
         if (_library is not null) _library.PropertyChanged += LibraryChanged;
+        OnPropertyChanged(string.Empty);
     }
 
     public void Detach()

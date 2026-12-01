@@ -46,6 +46,7 @@ public partial class App : Application
         var library = LogoLibraryModel.Shared;
         Activated += (_, _) => _ = library.ReloadIfChanged();
         Documents = new DocumentController(Preferences.Shared, library);
+        SessionEnding += (_, args) => Documents.SessionEnding(args);
         try
         {
             DocumentController.ConfigureJumpList(this);

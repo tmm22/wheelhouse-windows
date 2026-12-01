@@ -21,6 +21,8 @@ public sealed class Preferences : ObservableObject
         public const string LastExportFolder = "LastExportFolder";
         public const string RecentDocuments = "RecentDocuments";
         public const string RecentColors = "RecentColors";
+        public const string ReopenDocuments = "ReopenDocumentsAtLaunch";
+        public const string OpenDocuments = "OpenDocuments";
     }
 
     /// How many font families "Recent" keeps.
@@ -155,7 +157,34 @@ public sealed class Preferences : ObservableObject
 
     public void RemoveRecentDocument(string path) => RecentDocuments = RecentDocuments.Where(p => p != path).ToList();
 
+    /// Keeps a renamed file's place in <see cref="RecentDocuments"/> (and <see cref="OpenDocuments"/>).
+    public void RenameDocument(string oldPath, string newPath)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var full = Path.GetFullPath(newPath);
+        IReadOnlyList<string> Renamed(IReadOnlyList<string> paths) =>
+            paths.Select(p => string.Equals(p, oldPath, comparison) ? full : p).Distinct(StringComparer.Ordinal).ToList();
+        RecentDocuments = Renamed(RecentDocuments);
+        OpenDocuments = Renamed(OpenDocuments);
+    }
+
     public void ClearRecentDocuments() => RecentDocuments = [];
+
+    /// Reopen the designs that were open when Wheelhouse last closed (Settings; on by default, as
+    /// the Mac restores its windows).
+    public bool ReopenDocumentsAtLaunch
+    {
+        get => GetBool(Key.ReopenDocuments) ?? true;
+        set => SetBool(Key.ReopenDocuments, value);
+    }
+
+    /// Saved designs open in Wheelhouse, oldest window first: kept up to date while it runs and left
+    /// as they were when it quits, so the next launch can reopen them.
+    public IReadOnlyList<string> OpenDocuments
+    {
+        get => GetStrings(Key.OpenDocuments);
+        set => SetStrings(Key.OpenDocuments, value);
+    }
 
     // MARK: - Storage
 

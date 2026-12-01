@@ -13,7 +13,8 @@ public sealed record AutosaveEntry(Guid Id, string DataPath, string? OriginalPat
 /// Unsaved changes written every so often to <c>%LOCALAPPDATA%\Wheelhouse\Autosave</c>, so work
 /// survives a crash or power cut. Each open document has one file, named by its autosave id, plus a
 /// small JSON file saying which document it belongs to. Files are removed when the document is
-/// saved or closed, so anything left at launch is recoverable work.
+/// saved or the user closes it without saving, so anything left at launch is recoverable work
+/// (including work kept on purpose when Windows signed out or restarted).
 public sealed class AutosaveStore(string directory)
 {
     public static string DefaultDirectory =>
@@ -33,6 +34,23 @@ public sealed class AutosaveStore(string directory)
             ["originalPath"] = originalPath,
             ["displayName"] = displayName,
             ["savedAt"] = (savedAt ?? DateTimeOffset.UtcNow).ToString("O"),
+        };
+        AtomicFile.Write(InfoPath(id), JsonSerializer.SerializeToUtf8Bytes(info));
+    }
+
+    /// Whether document <paramref name="id"/> has an autosave.
+    public bool Contains(Guid id) => File.Exists(DataPath(id));
+
+    /// Points an existing autosave at the document's new file and name (after File ▸ Rename),
+    /// so recovering it reopens the renamed file. Does nothing when there is no autosave.
+    public void Relink(Guid id, string? originalPath, string displayName)
+    {
+        if (!Contains(id)) return;
+        var info = new JsonObject
+        {
+            ["originalPath"] = originalPath,
+            ["displayName"] = displayName,
+            ["savedAt"] = new DateTimeOffset(File.GetLastWriteTimeUtc(DataPath(id)), TimeSpan.Zero).ToString("O"),
         };
         AtomicFile.Write(InfoPath(id), JsonSerializer.SerializeToUtf8Bytes(info));
     }

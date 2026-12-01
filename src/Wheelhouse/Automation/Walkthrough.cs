@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using SkiaSharp;
+using Wheelhouse.Controls;
 using Wheelhouse.Core;
 using Wheelhouse.Editor;
 using Wheelhouse.Shell;
@@ -12,6 +15,7 @@ using Wheelhouse.Views.Canvas;
 using Wheelhouse.Views.Cutout;
 using Wheelhouse.Views.Export;
 using Wheelhouse.Views.Settings;
+using Wheelhouse.Views.Sidebar;
 
 namespace Wheelhouse.Automation;
 
@@ -21,8 +25,10 @@ namespace Wheelhouse.Automation;
 ///
 /// Builds a demo design (logo and photo from the logo folder, a text style, a star), captures each
 /// window state to PNG, drives the canvas with simulated pointer and keyboard input and checks the
-/// results, exports the design, then closes everything without asking to save and exits with code
-/// 0, or 1 when a check failed. <c>log.txt</c> in the folder lists every check.
+/// results, checks the Brand panel catches up with logos added while it was hidden and that open
+/// designs are remembered for the next launch, opens the colour picker, exports the design, then
+/// closes everything without asking to save and exits with code 0, or 1 when a check failed.
+/// <c>log.txt</c> in the folder lists every check.
 ///
 /// Every step is guarded: an exception or a step that takes too long is logged as a failure and the
 /// walkthrough carries on; unexpected dialogs are reported and closed; and a watchdog ends the
@@ -100,6 +106,7 @@ sealed class Walkthrough
             await Step("06 Cut-out Studio", CutoutStudioAsync, timeoutSeconds: 180);
             await Step("07 layers", LayersAsync);
             await Step("08 text panel", TextPanelAsync);
+            await Step("Brand panel catches up", BrandPanelRefreshAsync);
             await Step("09 export", ExportWindowAsync);
 
             await Step("canvas setup", PrepareCanvasAsync);
@@ -119,8 +126,10 @@ sealed class Walkthrough
             await Step("save and reload", SaveAndReloadAsync);
             await Step("SVG export", SvgExportAsync);
             await Step("export files", ExportFilesAsync);
+            await Step("reopen at launch", ReopenAtLaunchAsync);
             await Step("10 settings", SettingsWindowAsync);
             await Step("11 dark theme", DarkThemeAsync);
+            await Step("12 colour picker", ColorPickerAsync);
         }
         catch (Exception e)
         {
@@ -281,6 +290,148 @@ sealed class Walkthrough
             model.IsExportSheetPresented = false;
             await CloseWindow<ExportWindow>("Export");
         }
+    }
+
+    /// A logo saved into the folder while another sidebar tab is showing appears as soon as the
+    /// Brand tab is shown again.
+    async Task BrandPanelRefreshAsync()
+    {
+        var model = Model;
+        var library = _documents.Library;
+        if (_window!.SidebarHost.Content is not SidebarView sidebar)
+        {
+            _log.Fail("Brand panel catches up", "the window has no sidebar");
+            return;
+        }
+        var source = Path.Combine(library.Folder, StackedLogoFile);
+        if (!File.Exists(source))
+        {
+            _log.Fail("Brand panel catches up", $"{source} is missing");
+            return;
+        }
+        model.SidebarTab = SidebarTab.Text; // the Brand panel is off screen and stops following the library
+        await Pause(0.5);
+        var added = Path.Combine(library.Folder, "Walkthrough Added Logo.svg");
+        File.Copy(source, added, overwrite: true);
+        try
+        {
+            if (!await WaitUntil(() => library.Find(added) is not null, TimeSpan.FromSeconds(10)))
+            {
+                _log.Step("the folder watcher didn't report the new logo within 10 s; reloading the library");
+                await library.Reload();
+            }
+            model.SidebarTab = SidebarTab.Brand;
+            await Pause(0.8);
+            var shown = sidebar.BrandPanel.ShownTiles;
+            _log.Check("Brand panel shows a logo added while another tab was showing",
+                       shown.Any(t => string.Equals(t.FilePath, added, StringComparison.OrdinalIgnoreCase)),
+                       () => $"{shown.Count} tiles: {string.Join(", ", shown.Select(t => t.Name))}");
+        }
+        finally
+        {
+            File.Delete(added);
+            if (!await WaitUntil(() => library.Find(added) is null, TimeSpan.FromSeconds(10))) await library.Reload();
+        }
+    }
+
+    /// Saved designs that are open are remembered, so a plain launch reopens them; closing a
+    /// window forgets its design.
+    async Task ReopenAtLaunchAsync()
+    {
+        var preferences = _documents.Preferences;
+        var path = Path.Combine(Path.GetTempPath(), $"Wheelhouse walkthrough reopen {Guid.NewGuid():N}{DesignDocument.FileExtension}");
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        AtomicFile.Write(path, Model.Design.Encode());
+        EditorWindow? opened = null;
+        try
+        {
+            _documents.Open(path);
+            await Pause(0.8);
+            opened = _documents.Windows.FirstOrDefault(w => comparer.Equals(w.ViewModel.Document.FilePath, Path.GetFullPath(path)));
+            _log.Check("saved design opens in its own window", opened is not null, () => $"{_documents.Windows.Count} windows");
+            _log.Check("open designs are remembered for the next launch", preferences.OpenDocuments.Contains(Path.GetFullPath(path), comparer),
+                       () => string.Join(", ", preferences.OpenDocuments));
+            var reopened = SessionRestore.DocumentsToReopen(preferences, LaunchOptions.Empty, []);
+            _log.Check("a plain launch reopens it", !preferences.ReopenDocumentsAtLaunch || reopened.Contains(Path.GetFullPath(path), comparer),
+                       () => $"would reopen: {string.Join(", ", reopened)}");
+            _log.Check("a launch with files or --new doesn't",
+                       SessionRestore.DocumentsToReopen(preferences, new LaunchOptions { NewDesign = true }, []).Count == 0,
+                       () => "--new would reopen designs");
+            opened?.CloseDiscardingChanges();
+            opened = null;
+            await Pause(0.5);
+            _log.Check("closing a design's window forgets it", !preferences.OpenDocuments.Contains(Path.GetFullPath(path), comparer),
+                       () => string.Join(", ", preferences.OpenDocuments));
+        }
+        finally
+        {
+            opened?.CloseDiscardingChanges();
+            preferences.RemoveRecentDocument(Path.GetFullPath(path));
+            _window?.Activate();
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Only a temporary file.
+            }
+        }
+    }
+
+    /// The colour picker from the Brand panel's "Add a colour" well, with Pick colour from screen.
+    async Task ColorPickerAsync()
+    {
+        Model.SidebarTab = SidebarTab.Brand;
+        Model.DeselectAll();
+        await Pause(0.5);
+        var well = _window!.SidebarHost.Content is SidebarView sidebar ? Descendant<ColorWell>(sidebar.BrandPanel) : null;
+        _log.Check("Brand panel has a colour well", well is not null, () => "no ColorWell in the Brand panel");
+        if (well is null) return;
+        well.BringIntoView();
+        await Pause(0.4);
+        well.OpenPicker();
+        try
+        {
+            await WaitUntil(() => well.OpenPanel is { IsLoaded: true }, TimeSpan.FromSeconds(5));
+            var panel = well.OpenPanel;
+            _log.Check("colour picker opens", panel is { IsLoaded: true }, () => "no picker after 5 s");
+            if (panel is null) return;
+            var sample = Descendant<Button>(panel, b => AutomationProperties.GetName(b) == "Pick colour from screen");
+            _log.Check("colour picker offers Pick colour from screen", sample is not null, () => "no such button");
+            await Pause(0.6);
+            var (width, height) = WindowCapture.SavePopup(panel, Path.Combine(_out, "12-color-picker.png"));
+            _log.Step($"screenshot 12-color-picker.png {width}×{height} ({WindowCapture.LastMethod})");
+        }
+        finally
+        {
+            well.ClosePicker();
+            await Pause(0.3);
+        }
+    }
+
+    /// The first element of type <typeparamref name="T"/> below <paramref name="root"/> (that matches).
+    static T? Descendant<T>(DependencyObject root, Func<T, bool>? match = null) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found && (match is null || match(found))) return found;
+            if (Descendant(child, match) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
+    /// Waits until <paramref name="condition"/> holds, checking every 100 ms. False on timeout.
+    static async Task<bool> WaitUntil(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline) return false;
+            await Task.Delay(100);
+        }
+        return true;
     }
 
     // MARK: - Canvas interaction checks

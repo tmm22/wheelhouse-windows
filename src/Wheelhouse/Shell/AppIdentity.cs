@@ -11,6 +11,10 @@ public static class AppIdentity
     /// <c>"…\Wheelhouse.exe" "%1"</c>.
     public const string ProgId = "Wheelhouse.Design";
 
+    /// ProgID the installer offers in Explorer's "Open with" for SVGs and images (never as their
+    /// default app); opening one starts a new design from it.
+    public const string ImageProgId = "Wheelhouse.Image";
+
     public const string FileExtension = ".wheelhouse";
 
     public const string ProductName = "Wheelhouse";

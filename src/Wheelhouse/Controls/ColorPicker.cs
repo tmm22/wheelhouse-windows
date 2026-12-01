@@ -290,9 +290,10 @@ public sealed class ColorChannelSlider : FrameworkElement
 }
 
 /// The colour picker (Windows has none built in that matches the Mac's colour panel): a
-/// saturation/brightness square, hue and opacity sliders, a hex code, the brand colours, the
-/// design's palette and recent colours, and a button to pin the colour to the design's palette.
-/// Every part works from the keyboard; changes apply as they are made.
+/// saturation/brightness square, hue and opacity sliders, a hex code, "Pick colour from screen"
+/// (the Mac panel's magnifier; shortcut I), the brand colours, the design's palette and recent
+/// colours, and a button to pin the colour to the design's palette. Every part works from the
+/// keyboard; changes apply as they are made.
 public sealed class ColorPickerPanel : UserControl
 {
     readonly SaturationValueArea _area = new() { Margin = new Thickness(0, 8, 0, 8) };
@@ -305,6 +306,7 @@ public sealed class ColorPickerPanel : UserControl
     readonly StackPanel _swatches = new();
     readonly Button _pin = new() { Margin = new Thickness(0, 0, 8, 0), MinHeight = 36 };
     readonly Button _done = new() { Content = "Done", MinHeight = 36, MinWidth = 80 };
+    readonly Button _sample = new() { MinHeight = 40, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
     readonly bool _allowsOpacity;
     readonly ColorSources? _sources;
     HsvColor _hsv;
@@ -344,6 +346,15 @@ public sealed class ColorPickerPanel : UserControl
             UpdatePin();
         };
         _done.Click += (_, _) => Close?.Invoke();
+        _sample.SetResourceReference(StyleProperty, typeof(Button));
+        var sampleLabel = new StackPanel { Orientation = Orientation.Horizontal };
+        sampleLabel.Children.Add(new GlyphText { Text = Wheelhouse.Views.Cutout.StudioGlyphs.Pick, FontSize = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+        sampleLabel.Children.Add(new AccessText { Text = "_Pick colour from screen", VerticalAlignment = VerticalAlignment.Center });
+        _sample.Content = sampleLabel;
+        _sample.ToolTip = "Pick a colour from anywhere on the screen (I). Arrow keys move the pointer by one pixel, Enter picks.";
+        AutomationProperties.SetName(_sample, "Pick colour from screen");
+        AutomationProperties.SetHelpText(_sample, "Shortcut I. Then move the pointer or use the arrow keys, and click or press Enter to pick. Esc cancels.");
+        _sample.Click += (_, _) => _ = SampleScreenAsync();
         _before.Background = ColorBridge.Brush(color);
         var original = new Button
         {
@@ -387,6 +398,7 @@ public sealed class ColorPickerPanel : UserControl
         stack.Children.Add(Labelled("Hue", _hue));
         if (allowsOpacity) stack.Children.Add(Labelled("Opacity", _alpha));
         stack.Children.Add(hexRow);
+        stack.Children.Add(_sample);
         stack.Children.Add(_swatches);
         stack.Children.Add(buttons);
         Content = stack;
@@ -404,6 +416,25 @@ public sealed class ColorPickerPanel : UserControl
 
     /// Raised by Done, Close and Esc.
     public event Action? Close;
+
+    /// Raised with true while "Pick colour from screen" is running (the picker must stay open while
+    /// another window has the focus) and false once it has finished.
+    public event Action<bool>? SamplingChanged;
+
+    /// "Pick colour from screen": lets the user pick any pixel on screen and applies it.
+    public async Task SampleScreenAsync()
+    {
+        SamplingChanged?.Invoke(true);
+        try
+        {
+            if (await ScreenColorSampler.PickAsync() is { } picked) Pick(_allowsOpacity ? picked.WithAlpha(_color.Alpha == 0 ? 1 : _color.Alpha) : picked);
+        }
+        finally
+        {
+            SamplingChanged?.Invoke(false);
+            _sample.Focus();
+        }
+    }
 
     /// Puts keyboard focus on the square.
     public void FocusFirst() => _area.Focus();
@@ -545,6 +576,12 @@ public sealed class ColorPickerPanel : UserControl
             Close?.Invoke();
             e.Handled = true;
         }
+        // I (the usual eyedropper key) picks from the screen, except while typing a hex code.
+        else if (e.Key == Key.I && Keyboard.Modifiers == ModifierKeys.None && !_hex.IsKeyboardFocusWithin && !e.Handled)
+        {
+            _ = SampleScreenAsync();
+            e.Handled = true;
+        }
     }
 }
 
@@ -603,6 +640,15 @@ public class ColorWell : Button
 
     public bool IsPickerOpen => _popup?.IsOpen == true;
 
+    /// The open picker, or null (the automated walkthrough looks at it).
+    internal ColorPickerPanel? OpenPanel => _panel;
+
+    /// Closes the picker if it is open (as Done does).
+    public void ClosePicker()
+    {
+        if (_popup is { } popup) popup.IsOpen = false;
+    }
+
     protected override void OnClick()
     {
         base.OnClick();
@@ -628,6 +674,13 @@ public class ColorWell : Button
             }
         };
         _panel.Close += () => { if (_popup is not null) _popup.IsOpen = false; };
+        _panel.SamplingChanged += sampling =>
+        {
+            if (_popup is not { } popup) return;
+            if (!sampling) Window.GetWindow(this)?.Activate();
+            // The screen picker's magnifier takes the focus; the picker stays open meanwhile.
+            popup.StaysOpen = sampling;
+        };
         var chrome = new Border
         {
             Child = _panel,

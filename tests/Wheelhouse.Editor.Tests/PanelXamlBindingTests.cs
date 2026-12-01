@@ -103,6 +103,26 @@ public partial class PanelXamlBindingTests
         Assert.Empty(errors);
     }
 
+    /// The Settings window binds to its own Preferences and Library properties (a WPF type the
+    /// checker can't load), so its paths are checked against those two types directly.
+    [Fact]
+    public void SettingsWindowBindingsExist()
+    {
+        var text = File.ReadAllText(Path.Combine(AppFolder, "Views", "Settings", "SettingsWindow.xaml"));
+        var targets = new Dictionary<string, Type> { ["Preferences"] = typeof(Preferences), ["Library"] = typeof(LogoLibraryModel) };
+        var matches = SettingsBinding().Matches(text);
+        Assert.True(matches.Count >= 5, $"Only {matches.Count} bindings found.");
+        var errors = matches
+            .Where(m => targets[m.Groups["owner"].Value].GetProperty(m.Groups["property"].Value, BindingFlags.Public | BindingFlags.Instance) is null)
+            .Select(m => m.Value)
+            .ToList();
+        Assert.Empty(errors);
+        Assert.Contains(matches, m => m.Groups["property"].Value == nameof(Preferences.ReopenDocumentsAtLaunch));
+    }
+
+    [GeneratedRegex(@"\{Binding (?<owner>Preferences|Library)\.(?<property>[A-Za-z]+)")]
+    private static partial Regex SettingsBinding();
+
     [Fact]
     public void TheCheckerCatchesMistakes()
     {

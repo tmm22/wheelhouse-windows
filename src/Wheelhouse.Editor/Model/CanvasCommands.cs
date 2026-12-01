@@ -16,11 +16,18 @@ public sealed class CanvasCommands
     public Action<double>? ZoomDidChange { get; set; }
 }
 
-/// A message for the user that needs acknowledging (the Mac version's NSAlert sheets).
-public sealed record EditorAlert(string Message, string? Details = null)
+/// A message for the user that needs acknowledging (the Mac version's NSAlert sheets), optionally
+/// with buttons that open a page that helps (such as the Microsoft Store page of a missing codec).
+public sealed record EditorAlert(string Message, string? Details = null, AlertLink? Link = null, AlertLink? SecondLink = null)
 {
     public static EditorAlert From(Exception error) => new(error.Message);
+
+    /// The alert's link buttons, first one first.
+    public IReadOnlyList<AlertLink> Links => new[] { Link, SecondLink }.OfType<AlertLink>().ToList();
 }
+
+/// A button in an alert that opens a web or Microsoft Store page: its title and address.
+public sealed record AlertLink(string Title, string Uri);
 
 public sealed class EditorAlertEventArgs(EditorAlert alert) : EventArgs
 {
