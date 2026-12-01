@@ -25,12 +25,30 @@ public static class LiveRegion
         if ((bool)e.NewValue)
         {
             AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
-            TextProperty.AddValueChanged(text, Announce);
+            text.Loaded += StartListening;
+            text.Unloaded += StopListening;
+            if (text.IsLoaded) StartListening(text, EventArgs.Empty);
         }
         else
         {
-            TextProperty.RemoveValueChanged(text, Announce);
+            text.Loaded -= StartListening;
+            text.Unloaded -= StopListening;
+            StopListening(text, EventArgs.Empty);
         }
+    }
+
+    // DependencyPropertyDescriptor.AddValueChanged keeps the TextBlock (and so its window) alive
+    // until it is removed, so only listen while the text is on screen.
+    static void StartListening(object sender, EventArgs e)
+    {
+        if (sender is not TextBlock text) return;
+        TextProperty.RemoveValueChanged(text, Announce); // never twice
+        TextProperty.AddValueChanged(text, Announce);
+    }
+
+    static void StopListening(object sender, EventArgs e)
+    {
+        if (sender is TextBlock text) TextProperty.RemoveValueChanged(text, Announce);
     }
 
     static void Announce(object? sender, EventArgs e)
