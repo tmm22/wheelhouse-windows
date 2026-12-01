@@ -34,4 +34,15 @@
     <None Include="..\..\models\*.onnx" Link="models\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!--
+    Keep the install small: native debug symbols (SkiaSharp/HarfBuzz ship ~125 MB of .pdb) and
+    ONNX Runtime's import library aren't needed to run. Wheelhouse's own .pdb files stay, so error
+    logs keep line numbers.
+  -->
+  <Target Name="DropUnneededPublishFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Extension)' == '.lib' Or ('%(Extension)' == '.pdb' And !$([System.String]::Copy('%(Filename)').StartsWith('Wheelhouse')))" />
+    </ItemGroup>
+  </Target>
 </Project>

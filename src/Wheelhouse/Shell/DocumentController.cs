@@ -193,16 +193,11 @@ public sealed class DocumentController
             window.Height = replaced.Height;
             window.WindowState = replaced.WindowState;
         }
-        else if (_windows.LastOrDefault() is { WindowState: WindowState.Normal } last)
-        {
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Left = last.Left + 28;
-            window.Top = last.Top + 28;
-        }
         else
         {
-            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowPlacement.Apply(window, _windows.LastOrDefault());
         }
+        window.Closing += (_, _) => WindowPlacement.Remember(window);
         _windows.Add(window);
         document.PropertyChanged += (_, e) =>
         {

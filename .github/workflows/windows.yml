@@ -54,6 +54,12 @@ jobs:
         shell: pwsh
         run: ./scripts/ci/publish.ps1 -Version "1.0.${{ github.run_number }}"
 
+      - name: Use a 1920×1080 screen for screenshots
+        if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
       - name: Launch the app and take screenshots
         if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
         shell: pwsh
