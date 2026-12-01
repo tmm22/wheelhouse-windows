@@ -1,0 +1,89 @@
+# Builds, tests and packages Wheelhouse on GitHub's Windows machines, then launches the real app
+# and captures screenshots so it can be checked without a Windows PC.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore cached background-removal model
+        id: model-cache
+        uses: actions/cache@v6
+        with:
+          path: models/*.onnx
+          key: model-${{ hashFiles('scripts/fetch-model.ps1') }}
+
+      - name: Fetch background-removal model
+        if: steps.model-cache.outputs.cache-hit != 'true' && hashFiles('scripts/fetch-model.ps1') != ''
+        shell: pwsh
+        run: ./scripts/fetch-model.ps1
+
+      - name: Test (core)
+        shell: pwsh
+        run: dotnet test --project tests/Wheelhouse.Core.Tests -c Release --results-directory "$env:RUNNER_TEMP/test-results" --report-trx
+
+      - name: Test (editor)
+        if: hashFiles('tests/Wheelhouse.Editor.Tests/*.csproj') != ''
+        shell: pwsh
+        run: dotnet test --project tests/Wheelhouse.Editor.Tests -c Release --results-directory "$env:RUNNER_TEMP/test-results" --report-trx
+
+      - name: Publish app (x64 and Arm64)
+        if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
+        shell: pwsh
+        run: ./scripts/ci/publish.ps1 -Version "1.0.${{ github.run_number }}"
+
+      - name: Launch the app and take screenshots
+        if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
+        shell: pwsh
+        run: ./scripts/ci/launch-and-capture.ps1 -Exe publish/x64/Wheelhouse.exe -OutDir "$env:RUNNER_TEMP/screenshots"
+
+      - name: Build installers
+        if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          foreach ($arch in 'x64', 'arm64') {
+            & $iscc /Qp "/DAppVersion=1.0.${{ github.run_number }}" "/DArch=$arch" "/DSourceDir=$PWD\publish\$arch" "/DOutputDir=$PWD\dist" installer\Wheelhouse.iss
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $arch" }
+          }
+          Get-ChildItem dist
+
+      - name: Upload installers
+        if: hashFiles('dist/*.exe') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: Wheelhouse-installers
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-and-logs
+          path: |
+            ${{ runner.temp }}/screenshots
+            ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
