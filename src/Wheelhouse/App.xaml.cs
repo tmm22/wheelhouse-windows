@@ -33,6 +33,15 @@ public partial class App : Application
         if (Options.Theme is { } theme) ThemeMode = theme == ThemeOverride.Dark ? ThemeMode.Dark : ThemeMode.Light;
         PlatformImaging.Register();
         DispatcherUnhandledException += ReportUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            ErrorLog.Write("Unhandled exception (terminating)", args.ExceptionObject as Exception ?? new Exception(args.ExceptionObject?.ToString()));
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            ErrorLog.Write("Unobserved task exception", args.Exception);
+            args.SetObserved();
+        };
+        // Build the font catalogue in the background so the first text and font picker are quick.
+        _ = Wheelhouse.Core.FontResolver.WarmUpAsync();
 
         var library = LogoLibraryModel.Shared;
         Activated += (_, _) => _ = library.ReloadIfChanged();
@@ -60,6 +69,7 @@ public partial class App : Application
     /// work is also in the autosave folder, so it can be recovered if things go badly wrong.
     void ReportUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        ErrorLog.Write("Unhandled exception on the UI thread", e.Exception);
         var owner = Windows.OfType<Window>().FirstOrDefault(w => w.IsActive);
         var message = $"Something went wrong: {e.Exception.Message}\n\nYour designs are still open. If anything looks wrong, save a copy with File ▸ Save As.";
         if (owner is not null) MessageBox.Show(owner, message, AppIdentity.ProductName, MessageBoxButton.OK, MessageBoxImage.Error);

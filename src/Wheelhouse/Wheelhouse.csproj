@@ -19,11 +19,6 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <!-- LibraryImport (Shell/NativeMethods.cs) generates unsafe marshalling code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!--
-      Imaging/PlatformImaging.cs registers the Windows Imaging Component decoder with
-      ImageImport.PlatformDecoder when WHEELHOUSE_PLATFORM_DECODER is defined. Define it here once
-      the Core imaging port provides that property.
-    -->
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp.Views.WPF" />
@@ -33,5 +28,10 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Wheelhouse.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- On-device background-removal model (downloaded by scripts/fetch-model.*; see models/README.md). -->
+    <None Include="..\..\models\*.onnx" Link="models\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

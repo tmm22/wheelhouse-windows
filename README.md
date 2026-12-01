@@ -36,7 +36,7 @@ Fonts: documents made on a Mac that use Mac-only fonts (such as Helvetica Neue) 
 The core library and its tests are cross-platform; the app itself only runs on Windows.
 
 ```sh
-dotnet test --project tests/Wheelhouse.Core.Tests     # works on Windows, macOS and Linux
+dotnet test --project tests/Wheelhouse.Core.Tests     # works on Windows and macOS
 dotnet build Wheelhouse.slnx                          # the WPF app also compiles on macOS
 ```
 
