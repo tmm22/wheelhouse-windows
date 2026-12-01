@@ -1,0 +1,35 @@
+<!-- Opacity and drop shadow of one element (the Mac's EffectsInspector). -->
+<UserControl x:Class="Wheelhouse.Views.Inspector.EffectsInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Inspector"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:EffectsViewModel}"
+             Focusable="False" IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="Effects" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:ValueSlider Label="Opacity" Value="{Binding Opacity}" Minimum="0" Maximum="1" Display="{x:Static local:InspectorFormats.Percent}" />
+                <CheckBox Content="Drop shadow" IsChecked="{Binding HasShadow}" Style="{StaticResource PanelCheckBox}" />
+                <StackPanel Visibility="{Binding HasShadow, Converter={StaticResource PanelVisible}}">
+                    <controls:ColorRow Label="Shadow colour" Color="{Binding ShadowColor}" />
+                    <controls:ValueSlider Label="Blur" Value="{Binding ShadowBlur}" Minimum="0" Maximum="100" />
+                    <controls:ValueSlider Label="Offset X" Value="{Binding ShadowOffsetX}" Minimum="-100" Maximum="100" />
+                    <controls:ValueSlider Label="Offset Y" Value="{Binding ShadowOffsetY}" Minimum="-100" Maximum="100" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

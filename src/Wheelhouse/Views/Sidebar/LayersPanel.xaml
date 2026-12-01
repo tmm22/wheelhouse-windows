@@ -1,0 +1,112 @@
+<!--
+    Layers panel: every element, top-most first, with its thumbnail, name, lock and visibility.
+    Keyboard: arrows and Shift/Ctrl select, F2 renames, Delete deletes, Alt+Up/Down move the
+    selection up or down the stack (Alt+Home/End: to the top or bottom), Shift+F10 opens the menu.
+-->
+<UserControl x:Class="Wheelhouse.Views.Sidebar.LayersPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:LayersPanelModel}"
+             AutomationProperties.Name="Layers">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The row menu; it is given the row it opens for (its titles follow the row's lock and visibility). -->
+            <ContextMenu x:Key="LayerMenu" d:DataContext="{d:DesignInstance Type=panels:LayerItem}">
+                <MenuItem Header="Rename…" InputGestureText="F2" Click="RenameClicked" />
+                <MenuItem Header="Duplicate" Click="DuplicateClicked" />
+                <MenuItem Header="{Binding LockTitle}" Click="LockClicked" />
+                <MenuItem Header="{Binding HideTitle}" Click="HideClicked" />
+                <Separator />
+                <MenuItem Header="Bring to Front" InputGestureText="Alt+Home" Click="FrontClicked" />
+                <MenuItem Header="Bring Forward" InputGestureText="Alt+Up" Click="ForwardClicked" />
+                <MenuItem Header="Send Backward" InputGestureText="Alt+Down" Click="BackwardClicked" />
+                <MenuItem Header="Send to Back" InputGestureText="Alt+End" Click="BackClicked" />
+                <Separator />
+                <MenuItem Header="Delete" InputGestureText="Delete" Click="DeleteClicked" />
+            </ContextMenu>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource PanelVisible}}">
+            <controls:GlyphText Text="{x:Static controls:Glyphs.Layers}" FontSize="36" HorizontalAlignment="Center"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+            <TextBlock Text="No layers yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4" />
+            <TextBlock Text="Add a logo, shape, text or image to get started." Style="{StaticResource PanelCaption}" TextAlignment="Center" />
+        </StackPanel>
+
+        <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectionMode="Extended" AllowDrop="True"
+                 Background="Transparent" BorderThickness="0" Padding="6"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource PanelCollapsedWhenTrue}}"
+                 AutomationProperties.Name="Layers, top first"
+                 AutomationProperties.HelpText="F2 renames, Delete deletes, Alt+Up and Alt+Down move layers up or down"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ContextMenu="{StaticResource LayerMenu}" ContextMenuOpening="RowMenuOpening">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Padding" Value="6,4" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                    <EventSetter Event="MouseDoubleClick" Handler="RowDoubleClicked" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type panels:LayerItem}">
+                    <Grid MinHeight="36">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="32" Height="32" CornerRadius="5" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                            <Grid>
+                                <controls:GlyphText Text="{Binding Kind, Converter={StaticResource PanelKindGlyph}}" FontSize="16"
+                                                    HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                    Visibility="{Binding Thumbnail, Converter={StaticResource PanelVisibleWhenNull}}" />
+                                <Image Source="{Binding Thumbnail}" Margin="2" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="NameText" Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" Margin="8,0,4,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBox x:Name="RenameBox" Grid.Column="1" Margin="4,0" MinHeight="32" VerticalContentAlignment="Center"
+                                 Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsRenaming, Converter={StaticResource PanelVisible}}"
+                                 AutomationProperties.Name="Layer name"
+                                 PreviewKeyDown="RenameKeyDown" LostKeyboardFocus="RenameLostFocus" IsVisibleChanged="RenameVisibleChanged" />
+                        <controls:IconButton x:Name="LockButton" Grid.Column="2" Glyph="{x:Static controls:Glyphs.Unlock}" Help="{Binding LockLabel}"
+                                             Background="Transparent" BorderBrush="Transparent" Focusable="False" Click="LockButtonClicked"
+                                             Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <controls:IconButton x:Name="HideButton" Grid.Column="3" Glyph="{x:Static controls:Glyphs.Show}" Help="{Binding HideLabel}"
+                                             Background="Transparent" BorderBrush="Transparent" Focusable="False" Click="HideButtonClicked" />
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                            <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <Setter TargetName="HideButton" Property="controls:IconButton.Glyph" Value="{x:Static controls:Glyphs.Hide}" />
+                            <Setter TargetName="HideButton" Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                            <Setter TargetName="LockButton" Property="controls:IconButton.Glyph" Value="{x:Static controls:Glyphs.Lock}" />
+                            <Setter TargetName="LockButton" Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                            <Setter TargetName="NameText" Property="Visibility" Value="Hidden" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

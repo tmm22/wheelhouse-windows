@@ -1,0 +1,106 @@
+<!--
+    Text, font, style, colour, spacing and outline of one text element (the Mac's TextInspector).
+-->
+<UserControl x:Class="Wheelhouse.Views.Inspector.TextInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:core="clr-namespace:Wheelhouse.Core;assembly=Wheelhouse.Core"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Inspector"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:TextInspectorViewModel}"
+             Focusable="False" IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="Text" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <StackPanel Visibility="{Binding IsNotEditingOnCanvas, Converter={StaticResource PanelVisible}}">
+                    <controls:ToolButton Title="Edit text on canvas" Glyph="{x:Static controls:PanelGlyphs.Edit}" Command="{Binding EditOnCanvasCommand}"
+                                         ToolTip="Type straight onto the canvas (Enter)" />
+                    <TextBox Text="{Binding Content, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource PanelLineBreaks}}" AcceptsReturn="True" TextWrapping="Wrap"
+                             MinLines="2" MaxLines="6" VerticalScrollBarVisibility="Auto" Margin="0,8,0,4"
+                             AutomationProperties.Name="Text content" />
+                </StackPanel>
+                <DockPanel Margin="0,4" Visibility="{Binding IsEditingOnCanvas, Converter={StaticResource PanelVisible}}">
+                    <controls:GlyphText Text="{x:Static controls:PanelGlyphs.Keyboard}" FontSize="16" Margin="0,0,8,0"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Editing on canvas — press Esc to finish" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Font" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:FontPickerButton Family="{Binding FontFamily}" FaceWeight="{Binding FontWeight}" FaceItalic="{Binding IsItalicFace}"
+                                           Picker="{Binding FontPicker}" AutomationProperties.Name="{Binding FontLabel}" Margin="0,4,0,0" />
+                <DockPanel Margin="0,8,0,0" Visibility="{Binding HasFaceChoice, Converter={StaticResource PanelVisible}}">
+                    <TextBlock Text="Style" Style="{StaticResource PanelRowLabel}" Width="60" />
+                    <ComboBox ItemsSource="{Binding Faces}" SelectedItem="{Binding SelectedFace}" DisplayMemberPath="Name"
+                              Style="{StaticResource PanelComboBox}" AutomationProperties.Name="Font style" />
+                </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                    <controls:IconButton x:Name="SizesButton" DockPanel.Dock="Right" Glyph="{x:Static controls:PanelGlyphs.List}" Help="Common sizes"
+                                         controls:DropDown.OpensMenu="True" Margin="4,0,0,0">
+                        <controls:IconButton.ContextMenu>
+                            <ContextMenu x:Name="SizesMenu" />
+                        </controls:IconButton.ContextMenu>
+                    </controls:IconButton>
+                    <controls:NumberField Label="Size" SpokenLabel="Font size" Value="{Binding FontSize}" Display="{x:Static local:InspectorFormats.Points}"
+                                          Step="2" Minimum="1" Maximum="2000" LabelWidth="60" />
+                </DockPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <controls:ChoiceToggle Glyph="{x:Static controls:PanelGlyphs.Bold}" Help="Bold" IsChecked="{Binding IsBold, Mode=OneWay}"
+                                           Command="{Binding ToggleBoldCommand}" Margin="0,0,4,4" />
+                    <controls:ChoiceToggle Glyph="{x:Static controls:PanelGlyphs.Italic}" Help="Italic" IsChecked="{Binding IsItalic, Mode=OneWay}"
+                                           Command="{Binding ToggleItalicCommand}" Margin="0,0,4,4" />
+                    <controls:ChoiceToggle Glyph="{x:Static controls:PanelGlyphs.Underline}" Help="Underline" IsChecked="{Binding IsUnderline, Mode=OneWay}"
+                                           Command="{Binding ToggleUnderlineCommand}" Margin="0,0,4,4" />
+                    <controls:ChoiceToggle Glyph="{x:Static controls:PanelGlyphs.Strikethrough}" Help="Strikethrough" IsChecked="{Binding IsStrikethrough, Mode=OneWay}"
+                                           Command="{Binding ToggleStrikethroughCommand}" Margin="0,0,4,4" />
+                    <controls:ChoiceToggle Glyph="{x:Static controls:PanelGlyphs.AllCaps}" Help="All caps" IsChecked="{Binding IsUppercase, Mode=OneWay}"
+                                           Command="{Binding ToggleUppercaseCommand}" Margin="0,0,0,4" />
+                </WrapPanel>
+                <DockPanel Margin="0,4,0,4">
+                    <TextBlock Text="Alignment" Style="{StaticResource PanelRowLabel}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" AutomationProperties.Name="Alignment">
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextLeft}" Help="Align text left" IsChecked="{Binding IsAlignedLeft, Mode=OneWay}"
+                                               Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Left}" Margin="0,0,4,0" />
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextCenter}" Help="Centre text" IsChecked="{Binding IsAlignedCenter, Mode=OneWay}"
+                                               Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Center}" Margin="0,0,4,0" />
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextRight}" Help="Align text right" IsChecked="{Binding IsAlignedRight, Mode=OneWay}"
+                                               Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Right}" Margin="0,0,4,0" />
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextJustify}" Help="Justify text" IsChecked="{Binding IsJustified, Mode=OneWay}"
+                                               Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Justified}" />
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Colour &amp; spacing" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:ColorRow Label="Text colour" Color="{Binding TextColor}" />
+                <controls:ValueSlider Label="Letter spacing" Value="{Binding LetterSpacing}" Minimum="-10" Maximum="60" />
+                <controls:ValueSlider Label="Line height" Value="{Binding LineHeight}" Minimum="0.6" Maximum="3"
+                                      Display="{x:Static local:InspectorFormats.Multiplier}" />
+                <CheckBox Content="Outline" IsChecked="{Binding HasOutline}" Style="{StaticResource PanelCheckBox}" />
+                <StackPanel Visibility="{Binding HasOutline, Converter={StaticResource PanelVisible}}">
+                    <controls:ColorRow Label="Outline colour" Color="{Binding OutlineColor}" />
+                    <controls:ValueSlider Label="Outline width" Value="{Binding OutlineWidth}" Minimum="0.5" Maximum="{Binding MaxOutlineWidth}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,66 @@
+<!-- Background removal, corners, cropping and replacement for one image (the Mac's ImageInspector). -->
+<UserControl x:Class="Wheelhouse.Views.Inspector.ImageInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:shell="clr-namespace:Wheelhouse.Shell"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Inspector"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:ImageInspectorViewModel}"
+             Focusable="False" IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="Background" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:ToolButton Title="{Binding RemoveBackgroundTitle}" Glyph="{x:Static controls:Glyphs.RemoveBackground}" IsAccent="True"
+                                     Command="{Binding RemoveBackgroundCommand}" IsEnabled="{Binding IsIdle}" Margin="0,4,0,0"
+                                     controls:FocusKeeper.MovesFocusOn="True"
+                                     ToolTip="Cut out the subject on this PC (Ctrl+Shift+B)" />
+                <ProgressBar IsIndeterminate="True" Height="4" Margin="0,6,0,0" AutomationProperties.Name="Removing background"
+                             Visibility="{Binding IsBusy, Converter={StaticResource PanelVisible}}" />
+                <controls:ToolButton Title="Refine in Cut-out Studio…" Glyph="{x:Static controls:Glyphs.CutoutStudio}"
+                                     Command="{Binding OpenCutoutStudioCommand}" Margin="0,8,0,0"
+                                     ToolTip="Pick subjects, key out colours and brush the edges (Ctrl+Alt+B)" />
+                <Button Content="Restore Original Background" Command="{Binding RestoreOriginalCommand}" Style="{StaticResource PanelWideButton}"
+                        controls:FocusKeeper.MovesFocusOn="True"
+                        Margin="0,8,0,0" Visibility="{Binding HasCutout, Converter={StaticResource PanelVisible}}" />
+                <TextBlock Text="Runs on this PC with an on-device model — your images are never uploaded." Style="{StaticResource PanelCaption}"
+                           Margin="0,8,0,2" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Image" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:ValueSlider Label="Corner radius" Value="{Binding CornerRadius}" Minimum="0" Maximum="{Binding MaxCornerRadius}" />
+                <controls:ValueSlider Label="Crop left" Value="{Binding CropLeft}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
+                                      Display="{x:Static local:InspectorFormats.Percent}" />
+                <controls:ValueSlider Label="Crop right" Value="{Binding CropRight}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
+                                      Display="{x:Static local:InspectorFormats.Percent}" />
+                <controls:ValueSlider Label="Crop top" Value="{Binding CropTop}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
+                                      Display="{x:Static local:InspectorFormats.Percent}" />
+                <controls:ValueSlider Label="Crop bottom" Value="{Binding CropBottom}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
+                                      Display="{x:Static local:InspectorFormats.Percent}" />
+                <Button Content="Reset Crop" Command="{Binding ResetCropCommand}" Style="{StaticResource PanelWideButton}"
+                        controls:FocusKeeper.MovesFocusOn="True"
+                        Visibility="{Binding IsCropped, Converter={StaticResource PanelVisible}}" />
+                <Button Content="Replace Image…" Command="shell:EditorCommands.ReplaceImage" Style="{StaticResource PanelWideButton}" Margin="0,8,0,0" />
+                <DockPanel Margin="0,10,0,4">
+                    <TextBlock Text="Pixels" Style="{StaticResource PanelRowLabel}" />
+                    <TextBlock Text="{Binding PixelSizeText}" HorizontalAlignment="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               AutomationProperties.Name="{Binding PixelSizeText, StringFormat='Pixels: {0}'}" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

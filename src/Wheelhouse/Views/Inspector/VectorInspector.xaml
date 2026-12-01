@@ -1,0 +1,79 @@
+<!-- Linked logo, colours, one-colour mode and outlines of vector artwork (the Mac's VectorInspector). -->
+<UserControl x:Class="Wheelhouse.Views.Inspector.VectorInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:VectorInspectorViewModel}"
+             Focusable="False" IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <StackPanel Visibility="{Binding IsLinked, Converter={StaticResource PanelVisible}}">
+            <TextBlock Text="Linked logo" Style="{StaticResource PanelSectionTitle}" />
+            <Border Style="{StaticResource PanelCard}">
+                <StackPanel>
+                    <DockPanel Margin="0,4,0,6">
+                        <TextBlock Text="File" Style="{StaticResource PanelRowLabel}" />
+                        <TextBlock Text="{Binding SourceFileName}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding SourcePath}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </DockPanel>
+                    <StackPanel Visibility="{Binding IsOutdated, Converter={StaticResource PanelVisible}}">
+                        <controls:ToolButton Title="File changed — Update" Glyph="{x:Static controls:PanelGlyphs.Update}" IsAccent="True"
+                                             Command="{Binding UpdateFromSourceCommand}" controls:FocusKeeper.MovesFocusOn="True" />
+                        <TextBlock Text="Updating replaces any recolouring done here." Style="{StaticResource PanelCaption}" />
+                    </StackPanel>
+                    <Button Content="Reload from File" Command="{Binding UpdateFromSourceCommand}" Style="{StaticResource PanelWideButton}"
+                            Visibility="{Binding IsUpToDate, Converter={StaticResource PanelVisible}}" />
+                    <Button Content="Show in File Explorer" Click="ShowInExplorer" IsEnabled="{Binding CanShowSource}"
+                            Style="{StaticResource PanelWideButton}" Margin="0,8,0,4" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <TextBlock Text="Colours" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Colors}" Focusable="False" AutomationProperties.Name="Colours">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type panels:VectorColorItem}">
+                            <controls:ColorRow Label="{Binding Label}" Color="{Binding Color}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="No colours" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4"
+                           Visibility="{Binding HasNoColors, Converter={StaticResource PanelVisible}}" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="One colour" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <DockPanel Margin="0,4">
+                    <Button DockPanel.Dock="Right" Content="Apply to All" Command="{Binding ApplySingleColorCommand}" MinHeight="36"
+                            ToolTip="Make every colour this one (white holes stay white)" />
+                    <controls:ColorWell DockPanel.Dock="Right" Color="{Binding SingleColor}" AllowsOpacity="False" Title="One colour" Margin="0,0,8,0" />
+                    <TextBlock Text="Colour" Style="{StaticResource PanelRowLabel}" />
+                </DockPanel>
+                <TextBlock Text="Handy for engraving, vinyl cutting, stamps or single-colour prints." Style="{StaticResource PanelCaption}" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Outline" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <CheckBox Content="Outline strokes" IsChecked="{Binding HasOutline}" Style="{StaticResource PanelCheckBox}" />
+                <controls:ValueSlider Label="Outline width" Value="{Binding OutlineWidth}" Minimum="0" Maximum="{Binding MaxOutlineWidth}"
+                                      Visibility="{Binding HasOutline, Converter={StaticResource PanelVisible}}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

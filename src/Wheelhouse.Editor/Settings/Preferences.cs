@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Wheelhouse.Core;
 
 namespace Wheelhouse.Editor;
 
@@ -19,12 +20,15 @@ public sealed class Preferences : ObservableObject
         public const string LastExportScale = "LastExportScale";
         public const string LastExportFolder = "LastExportFolder";
         public const string RecentDocuments = "RecentDocuments";
+        public const string RecentColors = "RecentColors";
     }
 
     /// How many font families "Recent" keeps.
     public const int MaxRecentFonts = 8;
     /// How many files File ▸ Open Recent keeps.
     public const int MaxRecentDocuments = 10;
+    /// How many colours the colour picker's "Recent" row keeps.
+    public const int MaxRecentColors = 12;
 
     static readonly Lazy<Preferences> SharedInstance = new(() => new Preferences(DefaultFilePath));
 
@@ -86,6 +90,18 @@ public sealed class Preferences : ObservableObject
 
     /// Moves <paramref name="family"/> to the front of <see cref="RecentFonts"/>.
     public void NoteFontUsed(string family) => RecentFonts = [family, .. RecentFonts.Where(f => f != family)];
+
+    /// Colours chosen recently in the colour picker, most recent first (Windows only: the Mac's
+    /// system colour panel keeps its own). Stored as "#rrggbbaa".
+    public IReadOnlyList<RGBAColor> RecentColors
+    {
+        get => GetStrings(Key.RecentColors).Select(hex => RGBAColor.FromHex(hex)).OfType<RGBAColor>().ToList();
+        set => SetStrings(Key.RecentColors, value.Take(MaxRecentColors).Select(c => $"{c.HexString}{RGBAColor.Byte(c.Alpha):x2}"));
+    }
+
+    /// Moves <paramref name="color"/> to the front of <see cref="RecentColors"/>.
+    public void NoteColorUsed(RGBAColor color) =>
+        RecentColors = [color, .. RecentColors.Where(c => c.SwatchKey != color.SwatchKey)];
 
     /// Format last used in the export dialog ("png", "jpeg", "pdf" or "svg").
     public string LastExportFormat

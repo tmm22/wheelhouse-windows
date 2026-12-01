@@ -1,0 +1,99 @@
+<!-- Shape type, corners, sides, fill and border of one shape (the Mac's ShapeInspector). -->
+<UserControl x:Class="Wheelhouse.Views.Inspector.ShapeInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:core="clr-namespace:Wheelhouse.Core;assembly=Wheelhouse.Core"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Inspector"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:ShapeInspectorViewModel}"
+             Focusable="False" IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Segment" TargetType="controls:ChoiceToggle" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Margin" Value="0,0,4,0" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="Shape" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <DockPanel Margin="0,4">
+                    <TextBlock Text="Type" Style="{StaticResource PanelRowLabel}" Width="60" />
+                    <ComboBox ItemsSource="{x:Static panels:ShapeInspectorViewModel.Kinds}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                              SelectedValue="{Binding Kind}" Style="{StaticResource PanelComboBox}" AutomationProperties.Name="Shape type" />
+                </DockPanel>
+                <controls:ValueSlider Label="Corner radius" Value="{Binding CornerRadius}" Minimum="0" Maximum="{Binding MaxCornerRadius}"
+                                      Visibility="{Binding HasCornerRadius, Converter={StaticResource PanelVisible}}" />
+                <controls:NumberField Label="{Binding SidesLabel}" Value="{Binding SidesValue}" Display="{x:Static local:InspectorFormats.Whole}"
+                                      Minimum="3" Maximum="24"
+                                      LabelWidth="60" Visibility="{Binding HasSides, Converter={StaticResource PanelVisible}}" />
+                <controls:ValueSlider Label="Inner radius" Value="{Binding InnerRadius}" Minimum="0.1" Maximum="0.9"
+                                      Display="{x:Static local:InspectorFormats.Percent}"
+                                      Visibility="{Binding HasInnerRadius, Converter={StaticResource PanelVisible}}" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Visibility="{Binding IsClosed, Converter={StaticResource PanelVisible}}">
+            <TextBlock Text="Fill" Style="{StaticResource PanelSectionTitle}" />
+            <Border Style="{StaticResource PanelCard}">
+                <StackPanel>
+                    <CheckBox Content="Fill" IsChecked="{Binding HasFill}" Style="{StaticResource PanelCheckBox}" />
+                    <controls:ColorRow Label="Fill colour" Color="{Binding FillColor}"
+                                       Visibility="{Binding HasFill, Converter={StaticResource PanelVisible}}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <TextBlock Text="{Binding StrokeTitle}" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <CheckBox Content="Border" IsChecked="{Binding HasBorder}" Style="{StaticResource PanelCheckBox}"
+                          Visibility="{Binding IsClosed, Converter={StaticResource PanelVisible}}" />
+                <StackPanel Visibility="{Binding HasStroke, Converter={StaticResource PanelVisible}}">
+                    <controls:ColorRow Label="Colour" Color="{Binding StrokeColor}" />
+                    <controls:ValueSlider Label="Thickness" Value="{Binding StrokeWidth}" Minimum="0.5" Maximum="80" />
+                    <TextBlock Text="Style" Margin="0,6,0,4" />
+                    <UniformGrid Rows="1" AutomationProperties.Name="Line style">
+                        <controls:ChoiceToggle Title="Solid" Help="Solid line" Style="{StaticResource Segment}" IsChecked="{Binding IsSolid, Mode=OneWay}"
+                                               Command="{Binding DashCommand}" CommandParameter="{x:Static core:StrokeDash.Solid}" />
+                        <controls:ChoiceToggle Title="Dashed" Help="Dashed line" Style="{StaticResource Segment}" IsChecked="{Binding IsDashed, Mode=OneWay}"
+                                               Command="{Binding DashCommand}" CommandParameter="{x:Static core:StrokeDash.Dashed}" />
+                        <controls:ChoiceToggle Title="Dotted" Help="Dotted line" Style="{StaticResource Segment}" IsChecked="{Binding IsDotted, Mode=OneWay}"
+                                               Command="{Binding DashCommand}" CommandParameter="{x:Static core:StrokeDash.Dotted}" Margin="0" />
+                    </UniformGrid>
+                    <StackPanel Visibility="{Binding ShowCaps, Converter={StaticResource PanelVisible}}">
+                        <TextBlock Text="Ends" Margin="0,10,0,4" />
+                        <UniformGrid Rows="1" AutomationProperties.Name="Line ends">
+                            <controls:ChoiceToggle Title="Flat" Help="Flat line ends" Style="{StaticResource Segment}" IsChecked="{Binding IsFlatCap, Mode=OneWay}"
+                                                   Command="{Binding CapCommand}" CommandParameter="{x:Static core:StrokeCap.Butt}" />
+                            <controls:ChoiceToggle Title="Round" Help="Round line ends" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundCap, Mode=OneWay}"
+                                                   Command="{Binding CapCommand}" CommandParameter="{x:Static core:StrokeCap.Round}" />
+                            <controls:ChoiceToggle Title="Square" Help="Square line ends" Style="{StaticResource Segment}" IsChecked="{Binding IsSquareCap, Mode=OneWay}"
+                                                   Command="{Binding CapCommand}" CommandParameter="{x:Static core:StrokeCap.Square}" Margin="0" />
+                        </UniformGrid>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding ShowJoins, Converter={StaticResource PanelVisible}}">
+                        <TextBlock Text="Corners" Margin="0,10,0,4" />
+                        <UniformGrid Rows="1" AutomationProperties.Name="Border corners">
+                            <controls:ChoiceToggle Title="Sharp" Help="Sharp corners" Style="{StaticResource Segment}" IsChecked="{Binding IsSharpJoin, Mode=OneWay}"
+                                                   Command="{Binding JoinCommand}" CommandParameter="{x:Static core:StrokeJoin.Miter}" />
+                            <controls:ChoiceToggle Title="Round" Help="Round corners" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundJoin, Mode=OneWay}"
+                                                   Command="{Binding JoinCommand}" CommandParameter="{x:Static core:StrokeJoin.Round}" />
+                            <controls:ChoiceToggle Title="Bevel" Help="Bevelled corners" Style="{StaticResource Segment}" IsChecked="{Binding IsBevelJoin, Mode=OneWay}"
+                                                   Command="{Binding JoinCommand}" CommandParameter="{x:Static core:StrokeJoin.Bevel}" Margin="0" />
+                        </UniformGrid>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>
