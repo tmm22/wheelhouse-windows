@@ -280,7 +280,16 @@ public sealed record LinkedSource
     /// Absolute path of the source file. Documents made on a Mac hold Mac paths; LogoLibrary
     /// re-resolves those by file name inside the Windows logo folder.
     public string Path { get; set; } = "";
-    public DateTimeOffset? Modified { get; set; }
+
+    /// When the file was last saved, kept to whole milliseconds (in UTC). Documents store it as
+    /// seconds since 2001 in a double, like the Mac; at full 100 ns precision that doesn't always
+    /// survive saving, and a file only counts as changed when it is a second newer anyway.
+    public DateTimeOffset? Modified
+    {
+        get => _modified;
+        set => _modified = value is { } v ? new DateTimeOffset((v.UtcTicks + TimeSpan.TicksPerMillisecond / 2) / TimeSpan.TicksPerMillisecond * TimeSpan.TicksPerMillisecond, TimeSpan.Zero) : null;
+    }
+    DateTimeOffset? _modified;
 
     public LinkedSource() { }
     public LinkedSource(string path, DateTimeOffset? modified) { Path = path; Modified = modified; }

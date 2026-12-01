@@ -549,6 +549,23 @@ sealed class Walkthrough
         _log.Check("undo cut-out", MaskOf(image.Id) == oldMask, () => $"{MaskOf(image.Id)}");
     }
 
+    /// The first element that differs between two designs, as JSON, for the log.
+    static string FirstDifference(Design a, Design b)
+    {
+        for (int i = 0; i < Math.Min(a.Elements.Count, b.Elements.Count); i++)
+        {
+            if (a.Elements[i].Equals(b.Elements[i])) continue;
+            var ja = DesignJson.WriteElement(a.Elements[i]).ToJsonString();
+            var jb = DesignJson.WriteElement(b.Elements[i]).ToJsonString();
+            if (ja == jb) return $"element {i} “{a.Elements[i].Name}” differs in memory but writes the same JSON";
+            int at = 0;
+            while (at < Math.Min(ja.Length, jb.Length) && ja[at] == jb[at]) at++;
+            int from = Math.Max(0, at - 60);
+            return $"element {i} “{a.Elements[i].Name}”: …{ja[from..Math.Min(ja.Length, at + 60)]}… vs …{jb[from..Math.Min(jb.Length, at + 60)]}…";
+        }
+        return "elements match one by one";
+    }
+
     Task SaveAndReloadAsync()
     {
         var model = Model;
@@ -560,7 +577,7 @@ sealed class Walkthrough
             var reopened = DesignDocument.Open(temp, model.Services);
             var reloaded = reopened.Model.Design;
             _log.Check("save/reload round trip", reloaded.Elements.Equals(model.Design.Elements) && reloaded.Size == model.Design.Size,
-                       () => $"{reloaded.Elements.Count} elements {reloaded.Size} vs {model.Design.Elements.Count} {model.Design.Size}");
+                       () => $"{reloaded.Elements.Count} elements {reloaded.Size} vs {model.Design.Elements.Count} {model.Design.Size}; {FirstDifference(reloaded, model.Design)}");
         }
         finally
         {

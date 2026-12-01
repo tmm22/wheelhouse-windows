@@ -171,3 +171,23 @@ static class Fixtures
 
     public static byte[] Bytes(string relative) => File.ReadAllBytes(PathOf(relative));
 }
+
+public class LinkedSourceTimeTests
+{
+    [Fact]
+    public void FileTimesSurviveSavingExactly()
+    {
+        // Windows file times have 100 ns resolution; the document stores seconds in a double.
+        var random = new Random(42);
+        var start = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).UtcTicks;
+        for (int i = 0; i < 2000; i++)
+        {
+            var ticks = start + (long)(random.NextDouble() * TimeSpan.FromDays(3650).Ticks);
+            var design = new Design();
+            design.Elements.Add(new Element(new RectD(0, 0, 10, 10),
+                new VectorContent([], new RectD(0, 0, 1, 1), new LinkedSource("C:\\Logo\\a.svg", new DateTimeOffset(ticks, TimeSpan.Zero)))));
+            var again = Design.Decode(design.Encode());
+            Assert.Equal(design.Elements, again.Elements);
+        }
+    }
+}

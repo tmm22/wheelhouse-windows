@@ -52,7 +52,9 @@ public partial class SvgFixtureTests
             }
         }
         Assert.Equal(Path.GetFullPath(path), ours.Source?.Path);
-        Assert.Equal(new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero), ours.Source?.Modified);
+        // Linked-file times are kept to the millisecond (see LinkedSource.Modified).
+        var written = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+        Assert.True(ours.Source?.Modified is { } m && Math.Abs((m - written).TotalMilliseconds) <= 0.5, $"{ours.Source?.Modified} vs {written}");
         Assert.Equal("Test Logo", element.Name);
     }
 
