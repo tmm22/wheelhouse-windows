@@ -81,6 +81,30 @@ public sealed class VersionStore
         return versions.OrderByDescending(v => v.SavedAt).ToList();
     }
 
+    /// Moves the versions of <paramref name="oldPath"/> to <paramref name="newPath"/> (the file was
+    /// renamed or moved), joining any versions already kept for the new path.
+    public void Move(string oldPath, string newPath)
+    {
+        var from = DirectoryFor(oldPath);
+        var to = DirectoryFor(newPath);
+        if (string.Equals(from, to, StringComparison.Ordinal) || !System.IO.Directory.Exists(from)) return;
+        if (!System.IO.Directory.Exists(to))
+        {
+            System.IO.Directory.Move(from, to);
+        }
+        else
+        {
+            foreach (var file in System.IO.Directory.EnumerateFiles(from, "*" + DesignDocument.FileExtension))
+            {
+                var target = Path.Combine(to, Path.GetFileName(file));
+                if (!File.Exists(target)) File.Move(file, target);
+            }
+            System.IO.Directory.Delete(from, recursive: true);
+        }
+        File.WriteAllText(Path.Combine(to, "source.txt"), Path.GetFullPath(newPath));
+        Prune(newPath);
+    }
+
     /// Drops versions beyond the count and age limits (never the newest).
     public void Prune(string documentPath)
     {

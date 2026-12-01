@@ -6,8 +6,8 @@ namespace Wheelhouse.Editor;
 
 /// A design file. Saved as JSON with images embedded, so a single <c>.wheelhouse</c> file holds
 /// everything. This is the data side of the Mac version's NSDocument subclass: it tracks the file,
-/// whether there are unsaved changes, saving (with a version snapshot per save), reverting and
-/// autosave. The app adds windows, dialogs and printing.
+/// whether there are unsaved changes, saving (with a version snapshot per save), renaming, reverting
+/// and autosave. The app adds windows, dialogs and printing.
 public sealed partial class DesignDocument : ObservableObject
 {
     public const string FileExtension = ".wheelhouse";
@@ -185,6 +185,44 @@ public sealed partial class DesignDocument : ObservableObject
         }
     }
 
+    /// File ▸ Rename…: gives the saved file a new name in the same folder (the Mac's
+    /// NSDocument.rename). Unsaved changes stay unsaved; earlier versions and the recovery copy
+    /// follow the file. Throws <see cref="InvalidOperationException"/> for a design that has never
+    /// been saved, <see cref="ArgumentException"/> (with a message for the user) for a name Windows
+    /// doesn't allow, and <see cref="IOException"/> when the name is taken or the file can't be moved.
+    public void Rename(string newName)
+    {
+        if (_filePath is not { } oldPath) throw new InvalidOperationException("The document has no file yet.");
+        var fileName = DesignFileName.Validate(newName, out var error) ?? throw new ArgumentException(error, nameof(newName));
+        var newPath = Path.Combine(Path.GetDirectoryName(oldPath)!, fileName);
+        if (string.Equals(newPath, oldPath, StringComparison.Ordinal)) return;
+        // Changing only the capitals renames the same file on Windows' case-insensitive file systems.
+        bool sameFile = string.Equals(newPath, oldPath, StringComparison.OrdinalIgnoreCase);
+        if (!sameFile && (File.Exists(newPath) || Directory.Exists(newPath)))
+        {
+            throw new IOException($"There's already a file called “{fileName}” in this folder. Choose another name.");
+        }
+        File.Move(oldPath, newPath);
+        FilePath = newPath;
+        try
+        {
+            Versions?.Move(oldPath, newPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The file itself is renamed; its earlier versions stay under the old name.
+        }
+        try
+        {
+            Autosaves?.Relink(AutosaveId, newPath, DisplayName);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next autosave writes the new name anyway.
+            _autosavedRevision = -1;
+        }
+    }
+
     /// Discards changes and reloads the file (the undo history is cleared, as on the Mac).
     public void Revert()
     {
@@ -210,6 +248,30 @@ public sealed partial class DesignDocument : ObservableObject
         _autosavedRevision = revision;
         if (!IsDirty) DiscardAutosave(); // saved while the autosave was being written
         return true;
+    }
+
+    /// Writes the recovery copy now, on this thread, unless the autosave folder already has these
+    /// changes (Windows is signing out or restarting, so there's no time to ask). Returns whether
+    /// the document has unsaved changes.
+    public bool WriteRecoveryCopy()
+    {
+        if (!IsDirty) return false;
+        if (Autosaves is not { } store) return true;
+        long revision = Model.Revision;
+        if (revision != _autosavedRevision || !store.Contains(AutosaveId))
+        {
+            store.Write(AutosaveId, Model.Design.Encode(), _filePath, DisplayName);
+            _autosavedRevision = revision;
+        }
+        return true;
+    }
+
+    /// The document's window closed. The recovery copy is removed when there's nothing to recover
+    /// or the user chose to save or discard the changes (<paramref name="userDecided"/>); otherwise
+    /// (Windows ended the session before anyone could answer) it stays, for the next launch to offer.
+    public void WindowClosed(bool userDecided)
+    {
+        if (userDecided || !IsDirty) DiscardAutosave();
     }
 
     /// Removes this document's autosave (after saving, or when closing without saving).

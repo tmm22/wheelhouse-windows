@@ -60,6 +60,14 @@
         <CheckBox x:Name="SnappingBox" Content="_Snap to edges and centres" Margin="0,4,0,0"
                   IsChecked="{Binding Preferences.SnappingEnabled, Mode=OneWay}" Click="SnappingClicked" />
 
+        <!-- Starting up -->
+        <TextBlock Style="{StaticResource SectionHeader}" Text="Starting Wheelhouse" />
+        <CheckBox x:Name="ReopenBox" IsChecked="{Binding Preferences.ReopenDocumentsAtLaunch}">
+            <AccessText TextWrapping="Wrap" Text="_Reopen the designs that were open when Wheelhouse last closed" />
+        </CheckBox>
+        <TextBlock Margin="28,2,0,0" TextWrapping="Wrap" Opacity="0.75"
+                   Text="Opening a file from File Explorer opens just that file." />
+
         <!-- Privacy -->
         <TextBlock Style="{StaticResource SectionHeader}" Text="Privacy" />
         <DockPanel>

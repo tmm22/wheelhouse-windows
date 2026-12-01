@@ -26,8 +26,8 @@ public partial class EditorWindow : Window
     readonly DocumentController _controller;
     readonly EditorCommandHandler _commands;
     readonly List<Action> _unsubscribe = [];
-    GridLength _sidebarWidth = new(300);
-    GridLength _inspectorWidth = new(320);
+    GridLength _sidebarWidth = new(PaneLayout.DefaultSidebarWidth);
+    GridLength _inspectorWidth = new(PaneLayout.DefaultInspectorWidth);
     CutoutStudioWindow? _cutout;
     ExportWindow? _export;
     (WindowState State, WindowStyle Style, ResizeMode Resize)? _beforeFullScreen;
@@ -58,6 +58,9 @@ public partial class EditorWindow : Window
         model.PropertyChanged += ModelChanged;
         model.AlertRequested += ShowAlert;
         ViewModel.PropertyChanged += ViewModelChanged;
+        ApplyPaneLayout(WindowPlacement.LoadPanes());
+        SidebarSplitter.DragCompleted += (_, _) => WindowPlacement.RememberPanes(CurrentPaneLayout());
+        InspectorSplitter.DragCompleted += (_, _) => WindowPlacement.RememberPanes(CurrentPaneLayout());
         _unsubscribe.Add(() =>
         {
             model.PropertyChanged -= ModelChanged;
@@ -137,9 +140,7 @@ public partial class EditorWindow : Window
         }
     }
 
-    void ShowAlert(object? sender, EditorAlertEventArgs e) =>
-        MessageBox.Show(this, e.Alert.Details is { } details ? $"{e.Alert.Message}\n\n{details}" : e.Alert.Message,
-                        AppIdentity.ProductName, MessageBoxButton.OK, MessageBoxImage.Warning);
+    void ShowAlert(object? sender, EditorAlertEventArgs e) => Alerts.Show(this, e.Alert);
 
     // MARK: - Panes and full screen
 
@@ -148,13 +149,35 @@ public partial class EditorWindow : Window
         switch (e.PropertyName)
         {
             case nameof(EditorWindowViewModel.IsSidebarVisible):
-                ShowPane(SidebarColumn, ViewModel.IsSidebarVisible, ref _sidebarWidth, 280);
+                ShowPane(SidebarColumn, ViewModel.IsSidebarVisible, ref _sidebarWidth, PaneLayout.SidebarMinWidth);
+                if (IsLoaded) WindowPlacement.RememberPanes(CurrentPaneLayout());
                 break;
             case nameof(EditorWindowViewModel.IsInspectorVisible):
-                ShowPane(InspectorColumn, ViewModel.IsInspectorVisible, ref _inspectorWidth, 290);
+                ShowPane(InspectorColumn, ViewModel.IsInspectorVisible, ref _inspectorWidth, PaneLayout.InspectorMinWidth);
+                if (IsLoaded) WindowPlacement.RememberPanes(CurrentPaneLayout());
                 break;
         }
     }
+
+    /// Opens the window with the sidebar and inspector as they were last left.
+    void ApplyPaneLayout(PaneLayout layout)
+    {
+        _sidebarWidth = new GridLength(layout.SidebarWidth);
+        _inspectorWidth = new GridLength(layout.InspectorWidth);
+        SidebarColumn.Width = _sidebarWidth;
+        InspectorColumn.Width = _inspectorWidth;
+        ViewModel.IsSidebarVisible = layout.SidebarVisible;
+        ViewModel.IsInspectorVisible = layout.InspectorVisible;
+    }
+
+    /// The panes' widths (as shown, or as they will be when shown again) and visibility.
+    PaneLayout CurrentPaneLayout() => new PaneLayout
+    {
+        SidebarWidth = ViewModel.IsSidebarVisible && SidebarColumn.ActualWidth > 0 ? SidebarColumn.ActualWidth : _sidebarWidth.Value,
+        InspectorWidth = ViewModel.IsInspectorVisible && InspectorColumn.ActualWidth > 0 ? InspectorColumn.ActualWidth : _inspectorWidth.Value,
+        SidebarVisible = ViewModel.IsSidebarVisible,
+        InspectorVisible = ViewModel.IsInspectorVisible,
+    }.Clamped();
 
     /// Collapses a side column to nothing, or restores it at the width it had.
     static void ShowPane(ColumnDefinition column, bool visible, ref GridLength savedWidth, double minWidth)
@@ -217,11 +240,19 @@ public partial class EditorWindow : Window
     {
         base.OnClosing(e);
         if (e.Cancel || _closeConfirmed) return;
+        // Windows is ending the session: no time to ask. Unsaved changes stay in the recovery copy.
+        if (_controller.IsSessionEnding)
+        {
+            WindowPlacement.RememberPanes(CurrentPaneLayout());
+            return;
+        }
         if (!ConfirmClose())
         {
             e.Cancel = true;
             _controller.CancelExit();
+            return;
         }
+        WindowPlacement.RememberPanes(CurrentPaneLayout());
     }
 
     /// Asks what to do with unsaved changes. True when the window may close.
@@ -258,6 +289,6 @@ public partial class EditorWindow : Window
     {
         base.OnClosed(e);
         foreach (var unsubscribe in _unsubscribe) unsubscribe();
-        _controller.WindowClosed(this);
+        _controller.WindowClosed(this, userDecided: _closeConfirmed);
     }
 }

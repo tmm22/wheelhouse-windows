@@ -36,6 +36,8 @@
                 <MenuItem Header="_Close" Command="shell:EditorCommands.CloseWindow" />
                 <MenuItem Header="_Save" Command="ApplicationCommands.Save" />
                 <MenuItem Header="Save _As…" Command="shell:EditorCommands.SaveAs" />
+                <MenuItem Header="Rena_me…" Command="shell:EditorCommands.Rename" ToolTipService.ShowOnDisabled="True"
+                          ToolTip="Give the saved file a new name (save a new design first)" />
                 <MenuItem Header="Re_vert to Saved" Command="shell:EditorCommands.RevertToSaved" />
                 <MenuItem Header="_Browse Versions…" Command="shell:EditorCommands.BrowseVersions" />
                 <Separator />

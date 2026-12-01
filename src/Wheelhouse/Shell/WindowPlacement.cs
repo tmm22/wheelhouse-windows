@@ -1,12 +1,14 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using Wheelhouse.Editor;
 
 namespace Wheelhouse.Shell;
 
 /// Where design windows open: the last window's position and size (remembered across launches,
 /// like the Mac's window frame autosave), cascaded for each extra window, always kept on screen.
-/// Small screens get a maximised window so nothing is cut off.
+/// Small screens get a maximised window so nothing is cut off. The sidebar and inspector widths
+/// and visibility are remembered beside it (<see cref="PaneLayout"/>), so new windows match the last.
 public static class WindowPlacement
 {
     sealed record Saved(double Left, double Top, double Width, double Height, bool Maximized);
@@ -16,6 +18,15 @@ public static class WindowPlacement
 
     static string FilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Wheelhouse", "window.json");
+
+    static string PanesPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Wheelhouse", "panes.json");
+
+    /// The sidebar and inspector as the user last left them.
+    public static PaneLayout LoadPanes() => PaneLayout.Load(PanesPath);
+
+    /// Remembers the panes for the next window (and launch).
+    public static void RememberPanes(PaneLayout layout) => layout.Save(PanesPath);
 
     /// Positions <paramref name="window"/> before it is shown.
     public static void Apply(Window window, Window? cascadeFrom)

@@ -17,4 +17,13 @@ internal static partial class NativeMethods
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetNamedPipeServerProcessId(nint pipe, out uint serverProcessId);
+
+    /// The reason Windows shows for Wheelhouse on its "apps are preventing sign-out/restart" screen.
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ShutdownBlockReasonCreate(nint window, string reason);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ShutdownBlockReasonDestroy(nint window);
 }

@@ -57,11 +57,14 @@ public sealed class LogoPanelViewModel : ObservableObject
 
     public void Reload() => _ = _library.Reload();
 
+    /// Follows the library again (the Brand tab is shown). Everything is refreshed, since logos may
+    /// have been added or the folder changed in Settings while another tab was showing.
     public void Attach()
     {
         if (_attached) return;
         _attached = true;
         _library.PropertyChanged += LibraryChanged;
+        OnPropertyChanged(string.Empty);
     }
 
     public void Detach()
@@ -81,17 +84,32 @@ public sealed class LogoPanelViewModel : ObservableObject
         return slash >= 0 ? trimmed[(slash + 1)..] : trimmed;
     }
 
-    /// "Add Stacked Logo (stacked-logo.svg)" — the tile's tooltip.
-    public static string TileHelp(LogoLibraryItem item) => $"Add {item.Name} ({item.File.FileName})";
+    /// "Add Stacked Logo (stacked-logo.svg)" — the tile's tooltip, which also says why there's no
+    /// preview when a HEIC photo can't be read without Microsoft's HEIF extension.
+    public static string TileHelp(LogoLibraryItem item)
+    {
+        var help = $"Add {item.Name} ({item.File.FileName})";
+        if (!item.ThumbnailFailed) return help;
+        return HeifSupport.IsHeifFile(item.File.Path) ? $"{help}. {HeifSupport.Explanation}" : $"{help}. Wheelhouse can't show a preview of this file.";
+    }
 
     /// "Add logo Stacked Logo" — the tile's Narrator name (the Mac's VoiceOver label).
     public static string TileLabel(LogoLibraryItem item) => $"Add logo {item.Name}";
 }
 
 /// A logo in the Brand panel's grid. Click to add it; drag its file onto the canvas.
-public sealed class LogoTile(LogoLibraryItem item)
+public sealed class LogoTile : ObservableObject
 {
-    public LogoLibraryItem Item { get; } = item;
+    public LogoTile(LogoLibraryItem item)
+    {
+        Item = item;
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LogoLibraryItem.ThumbnailFailed)) OnPropertyChanged(nameof(Help));
+        };
+    }
+
+    public LogoLibraryItem Item { get; }
 
     public string Name => Item.Name;
 
@@ -101,7 +119,7 @@ public sealed class LogoTile(LogoLibraryItem item)
     /// The file, for dragging onto the canvas (it stays linked when it's an SVG).
     public string FilePath => Item.File.Path;
 
-    /// "Add Stacked Logo (stacked-logo.svg)".
+    /// "Add Stacked Logo (stacked-logo.svg)", plus why there's no preview when there isn't one.
     public string Help => LogoPanelViewModel.TileHelp(Item);
 
     /// "Add logo Stacked Logo".

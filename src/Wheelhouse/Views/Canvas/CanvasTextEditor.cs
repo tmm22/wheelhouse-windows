@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Wheelhouse.Controls;
 using Wheelhouse.Core;
 using Wheelhouse.Editor;
 using WpfTextAlignment = System.Windows.TextAlignment;
@@ -11,12 +12,24 @@ namespace Wheelhouse.Views.Canvas;
 
 /// The text box laid over a text element while it is edited in place (the Mac's CanvasTextView).
 /// It sits exactly on the element, scaled with the zoom and turned with the element, in the
-/// element's font, size, weight, colour, alignment and line height; the canvas skips drawing the
-/// element meanwhile. Every keystroke goes into the design through the session. Escape,
-/// Ctrl+Enter and moving focus elsewhere finish editing and keep the text, as on the Mac.
+/// element's font, size, weight, colour and alignment; the canvas skips drawing the element
+/// meanwhile. Every keystroke goes into the design through the session. Escape, Ctrl+Enter and
+/// moving focus elsewhere finish editing and keep the text, as on the Mac.
 ///
-/// WPF's text box can't show letter spacing, outlines or all-caps styling, so those appear again
-/// when editing ends (the Mac's editor doesn't show all-caps either).
+/// Lines are spaced and placed where Core's TextLayout puts them (<see cref="TextLayout.LineSpacing"/>):
+/// WPF gives every line the same fixed height and puts its baseline at that height × the font's
+/// baseline ÷ its line spacing, while Core Text puts all extra height above the baseline, so the
+/// box is shifted by the difference. Text that only fits on the canvas with a fallback font
+/// (emoji, other scripts) can still sit a little differently while editing.
+///
+/// What WPF's text box can't show, and why (these appear again when editing ends):
+/// • Letter spacing: no WPF text element (TextBox, RichTextBox, TextBlock, FlowDocument) has a
+///   tracking or character-spacing setting. TextEffects can move glyphs on a RichTextBox, but only
+///   where they're drawn: the caret, selection, hit testing and line wrapping ignore them, so the
+///   caret would sit between the wrong letters. Doing it properly means a text editor of our own
+///   (caret, selection, IME, Narrator's text pattern), which would put typing at risk.
+/// • Outlines: the text box can only fill glyphs, not stroke them.
+/// • All caps: shown as typed so the caret matches the characters (the Mac's editor does the same).
 sealed class CanvasTextEditor
 {
     readonly CanvasView _owner;
@@ -77,18 +90,22 @@ sealed class CanvasTextEditor
         // The box can grow below the element if WPF wraps the text a little differently.
         Box.Width = width;
         Box.MinHeight = height;
+        var typeface = FontResolver.Typeface(content);
+        var family = FontFamilies.For(typeface.FamilyName);
+        if (!Equals(Box.FontFamily, family)) Box.FontFamily = family;
+        var (advance, firstBaseline) = TextLayout.LineSpacing(content);
+        double lineHeight = Math.Max(1, advance);
+        double wpfBaseline = family.LineSpacing > 0 ? lineHeight * family.Baseline / family.LineSpacing : lineHeight * 0.8;
+
         var center = viewport.ToView(element.Center);
         var matrix = Matrix.Identity;
-        matrix.Translate(-width / 2, -height / 2);
+        matrix.Translate(-width / 2, -height / 2 + (firstBaseline - wpfBaseline));
         matrix.Scale(viewport.Zoom, viewport.Zoom);
         matrix.Rotate(element.Rotation);
         matrix.Translate(center.X, center.Y);
         Box.RenderTransform = new MatrixTransform(matrix);
         Box.Opacity = Math.Clamp(element.Opacity, 0.2, 1);
 
-        var typeface = FontResolver.Typeface(content);
-        var family = new FontFamily(typeface.FamilyName);
-        if (!Equals(Box.FontFamily, family)) Box.FontFamily = family;
         Box.FontWeight = FontWeight.FromOpenTypeWeight(FontResolver.CssWeight(typeface));
         Box.FontStyle = FontResolver.IsItalic(typeface) ? FontStyles.Italic : FontStyles.Normal;
         Box.FontStretch = FontStretch.FromOpenTypeStretch(Math.Clamp(typeface.FontWidth, 1, 9));
@@ -103,7 +120,7 @@ sealed class CanvasTextEditor
             _ => WpfTextAlignment.Left,
         };
         TextBlock.SetLineStackingStrategy(Box, LineStackingStrategy.BlockLineHeight);
-        TextBlock.SetLineHeight(Box, Math.Max(1, FontResolver.NaturalLineHeight(content) * content.LineHeight));
+        TextBlock.SetLineHeight(Box, lineHeight);
         var decorations = new TextDecorationCollection();
         if (content.Underline) decorations.Add(TextDecorations.Underline);
         if (content.Strikethrough) decorations.Add(TextDecorations.Strikethrough);

@@ -12,6 +12,7 @@ using Wheelhouse.Controls;
 using Wheelhouse.Core;
 using Wheelhouse.Editor;
 using Wheelhouse.Imaging;
+using Wheelhouse.Views.Sidebar;
 
 namespace Wheelhouse.Shell;
 
@@ -38,13 +39,24 @@ public static class DynamicMenus
         return item;
     }
 
-    /// One item per shape kind (Insert ▸ Shape and the toolbar's Shape menu).
+    /// One item per shape kind (Insert ▸ Shape and the toolbar's Shape menu), each with a picture
+    /// of its shape: the Shapes panel's preview, drawn by Core and following the theme.
     public static void FillShapes(ItemsControl menu)
     {
         menu.Items.Clear();
         foreach (var kind in Enum.GetValues<ShapeKind>())
         {
-            menu.Items.Add(Item(kind.DisplayName(), EditorCommands.InsertShape, kind, Glyphs.Shape));
+            var item = Item(kind.DisplayName(), EditorCommands.InsertShape, kind);
+            var preview = new Viewbox
+            {
+                Width = 28,
+                Height = 20,
+                Stretch = Stretch.Uniform,
+                Child = new ShapeTilePreview { Kind = kind },
+            };
+            System.Windows.Media.RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);
+            item.Icon = preview;
+            menu.Items.Add(item);
         }
     }
 

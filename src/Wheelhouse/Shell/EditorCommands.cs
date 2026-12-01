@@ -1,3 +1,5 @@
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace Wheelhouse.Shell;
@@ -6,13 +8,20 @@ namespace Wheelhouse.Shell;
 /// readers all reach the same code, and items enable or disable themselves. Shortcuts follow the
 /// Mac version with Ctrl for ⌘ and Alt for ⌥. Standard actions (New, Open, Save, Print, Undo,
 /// Redo, Cut, Copy, Paste, Delete, Select All) use WPF's ApplicationCommands.
+///
+/// Ctrl+Alt shortcuts give way while typing (see <see cref="TypingSafeKeyGesture"/>): on many
+/// keyboard layouts Ctrl+Alt is AltGr, which types characters such as @, € or {.
 public static class EditorCommands
 {
     static RoutedUICommand Command(string text, string name, params InputGesture[] gestures) =>
         new(text, name, typeof(EditorCommands), new InputGestureCollection(gestures));
 
-    static KeyGesture Gesture(Key key, ModifierKeys modifiers, string? display = null) =>
-        display is null ? new KeyGesture(key, modifiers) : new KeyGesture(key, modifiers, display);
+    static KeyGesture Gesture(Key key, ModifierKeys modifiers, string? display = null)
+    {
+        bool altGr = modifiers.HasFlag(ModifierKeys.Control) && modifiers.HasFlag(ModifierKeys.Alt);
+        if (altGr) return display is null ? new TypingSafeKeyGesture(key, modifiers) : new TypingSafeKeyGesture(key, modifiers, display);
+        return display is null ? new KeyGesture(key, modifiers) : new KeyGesture(key, modifiers, display);
+    }
 
     const ModifierKeys Ctrl = ModifierKeys.Control;
     const ModifierKeys CtrlShift = ModifierKeys.Control | ModifierKeys.Shift;
@@ -23,11 +32,14 @@ public static class EditorCommands
     public static readonly RoutedUICommand NewFromFile = Command("New Design from SVG or Image…", nameof(NewFromFile), Gesture(Key.N, CtrlAlt));
     public static readonly RoutedUICommand CloseWindow = Command("Close", nameof(CloseWindow), Gesture(Key.W, Ctrl), Gesture(Key.F4, Ctrl));
     public static readonly RoutedUICommand SaveAs = Command("Save As…", nameof(SaveAs), Gesture(Key.S, CtrlShift));
+    /// Renames the saved file in place (the Mac's File ▸ Rename…).
+    public static readonly RoutedUICommand Rename = Command("Rename…", nameof(Rename));
     public static readonly RoutedUICommand RevertToSaved = Command("Revert to Saved", nameof(RevertToSaved));
     public static readonly RoutedUICommand BrowseVersions = Command("Browse Versions…", nameof(BrowseVersions));
     public static readonly RoutedUICommand Import = Command("Add Image or SVG…", nameof(Import), Gesture(Key.I, CtrlShift));
     public static readonly RoutedUICommand Export = Command("Export…", nameof(Export), Gesture(Key.E, Ctrl));
     public static readonly RoutedUICommand SaveSelectionToLogoLibrary = Command("Save Selection to Logo Library…", nameof(SaveSelectionToLogoLibrary));
+    /// Paper, orientation, margins and scaling for printing this design (Shell/PageSetupWindow).
     public static readonly RoutedUICommand PageSetup = Command("Page Setup…", nameof(PageSetup), Gesture(Key.P, CtrlShift));
     public static readonly RoutedUICommand Settings = Command("Settings…", nameof(Settings), Gesture(Key.OemComma, Ctrl, "Ctrl+,"));
     public static readonly RoutedUICommand Exit = Command("Exit", nameof(Exit));
@@ -109,3 +121,23 @@ public static class EditorCommands
 
 /// A nudge on the canvas: a direction and whether it is the large (Shift) step.
 public sealed record Nudge(int Dx, int Dy, bool Large = false);
+
+/// A Ctrl+Alt shortcut that doesn't match while the keyboard is in a text field (a text box, an
+/// editable combo box, or the text being edited on the canvas). On layouts such as German, French,
+/// Polish or Spanish, Ctrl+Alt is AltGr, which types characters (@, €, {, ł…): matching would run
+/// the command and swallow the key, so the character never arrived. Not matching leaves the key
+/// alone, and the text field types the character. Menus and buttons still run the command.
+public sealed class TypingSafeKeyGesture : KeyGesture
+{
+    public TypingSafeKeyGesture(Key key, ModifierKeys modifiers) : base(key, modifiers) { }
+
+    public TypingSafeKeyGesture(Key key, ModifierKeys modifiers, string displayString) : base(key, modifiers, displayString) { }
+
+    public override bool Matches(object targetElement, InputEventArgs inputEventArgs) =>
+        base.Matches(targetElement, inputEventArgs) && !IsTyping(Keyboard.FocusedElement);
+
+    /// Whether <paramref name="focused"/> (the element with keyboard focus) takes typed text. An
+    /// editable combo box's focus is on the text box inside it.
+    public static bool IsTyping(object? focused) =>
+        focused is TextBoxBase { IsReadOnly: false } or PasswordBox or ComboBox { IsEditable: true, IsReadOnly: false };
+}

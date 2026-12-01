@@ -55,7 +55,7 @@
                 <TextBlock Text="No SVG or image files in this folder yet." Style="{StaticResource PanelCaption}" FontSize="13" Margin="0,10,0,0"
                            Visibility="{Binding IsEmpty, Converter={StaticResource PanelVisible}}" />
 
-                <ItemsControl ItemsSource="{Binding Tiles}" Margin="-4,8,-4,0" Focusable="False" AutomationProperties.Name="Logos"
+                <ItemsControl x:Name="LogoGrid" ItemsSource="{Binding Tiles}" Margin="-4,8,-4,0" Focusable="False" AutomationProperties.Name="Logos"
                               KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -65,7 +65,8 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type panels:LogoTile}">
                             <Button Style="{StaticResource PanelTileButton}" Click="LogoClicked" ToolTip="{Binding Help}"
-                                    AutomationProperties.Name="{Binding Label}" local:SidebarDrag.FilePath="{Binding FilePath}">
+                                    AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Help}"
+                                    local:SidebarDrag.FilePath="{Binding FilePath}">
                                 <StackPanel>
                                     <Grid Height="74">
                                         <Border CornerRadius="6" ClipToBounds="True">

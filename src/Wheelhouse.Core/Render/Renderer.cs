@@ -14,6 +14,11 @@ public sealed record RenderOptions
     /// Draw text as real text runs (PDF and other vector output: selectable, searchable text) rather
     /// than as filled glyph outlines (raster output; matches the Mac's rendering on every OS).
     public bool SelectableText { get; init; }
+    /// For vector back ends that can only draw paths and images (XPS printing): elements with
+    /// effects such back ends drop or get wrong — translucency, drop shadows, colour emoji — are
+    /// drawn as an image at this many pixels per design unit; everything else stays vector.
+    /// Null (the default) draws every element natively.
+    public double? FlattenEffectsScale { get; init; }
 }
 
 /// Draws designs with SkiaSharp. The canvas, PNG/JPEG/PDF export, printing and thumbnails all use
@@ -49,6 +54,11 @@ public static class Renderer
         if (!(width > 0) || !(height > 0 || element.Kind == ElementKind.Shape)) return;
         double opacity = Math.Clamp(element.Opacity, 0, 1);
         if (opacity <= 0) return; // fully transparent: nothing (not even a shadow) is visible
+        if (options.FlattenEffectsScale is { } flattenScale && NeedsFlattening(element))
+        {
+            DrawFlattened(element, assets, canvas, options, flattenScale);
+            return;
+        }
 
         // Core Graphics draws the element as a transparency layer composited with the global alpha and
         // shadow: first the layer's shadow, then the layer itself, each faded by the opacity (so a
@@ -73,6 +83,51 @@ public static class Renderer
         {
             canvas.RestoreToCount(saveCount);
         }
+    }
+
+    /// Whether <see cref="RenderOptions.FlattenEffectsScale"/> draws this element as an image:
+    /// it is translucent, casts a shadow, or is text with colour (emoji) glyphs.
+    internal static bool NeedsFlattening(Element element) =>
+        element.Opacity < 1 || element.Shadow is not null ||
+        (element.Content is TextContent text && new TextLayout(text, Math.Abs(element.Frame.Width)).HasColorGlyphs);
+
+    /// Longest side of the image an element is flattened into; larger elements get a lower resolution.
+    const int MaxFlattenedSide = 8192;
+
+    /// Draws the element (shadow, opacity and all) into an image and places that image where the
+    /// element would have drawn.
+    static void DrawFlattened(Element element, IReadOnlyDictionary<Guid, byte[]> assets, SKCanvas canvas, RenderOptions options, double scale)
+    {
+        var bounds = LayerBounds(element);
+        if (element.Shadow is { } shadow)
+        {
+            float reach = (float)(Math.Max(0, shadow.Blur * ShadowSigmaPerBlur) * 3 + 1);
+            var shadowBounds = bounds;
+            shadowBounds.Offset((float)shadow.OffsetX, (float)shadow.OffsetY);
+            shadowBounds.Inflate(reach, reach);
+            bounds.Union(shadowBounds);
+        }
+        // Only the part that can be seen (the canvas clip, e.g. the artboard) needs pixels.
+        var visible = canvas.LocalClipBounds;
+        if (!visible.IsEmpty)
+        {
+            if (!bounds.IntersectsWith(visible)) return;
+            bounds.Intersect(visible);
+        }
+        if (bounds.IsEmpty) return;
+        double pixelScale = Math.Min(scale, MaxFlattenedSide / Math.Max(bounds.Width, bounds.Height));
+        int width = Math.Max(1, (int)Math.Ceiling(bounds.Width * pixelScale));
+        int height = Math.Max(1, (int)Math.Ceiling(bounds.Height * pixelScale));
+        var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul, SKColorSpace.CreateSrgb());
+        using var surface = SKSurface.Create(info);
+        if (surface is null) return;
+        surface.Canvas.Clear(SKColors.Transparent);
+        surface.Canvas.Scale((float)(width / bounds.Width), (float)(height / bounds.Height));
+        surface.Canvas.Translate(-bounds.Left, -bounds.Top);
+        Draw(element, assets, surface.Canvas, options with { FlattenEffectsScale = null });
+        using var image = surface.Snapshot();
+        using var paint = new SKPaint { IsAntialias = true };
+        canvas.DrawImage(image, bounds, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
     }
 
     /// Gaussian sigma for a Core Graphics shadow blur value (fitted to Core Graphics renders: its blur

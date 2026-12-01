@@ -1,0 +1,92 @@
+<Window x:Class="Wheelhouse.Shell.PageSetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:Wheelhouse.Shell"
+        Title="Page Setup" Width="760" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/Wheelhouse.ico">
+    <!--
+        File ▸ Page Setup…: printer, paper, orientation, margins and how big the design comes out,
+        with a preview of the page. Kept for this window's prints; Print still shows Windows' Print
+        dialog for the number of copies and the printer's own settings.
+    -->
+    <Window.Resources>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,16,0,6" />
+        </Style>
+        <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="24" />
+            <ColumnDefinition Width="240" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Column="0">
+            <TextBlock x:Name="PrinterLabel" Text="Printer" Style="{StaticResource Label}" Margin="0,0,0,6" />
+            <ComboBox x:Name="PrinterBox" DisplayMemberPath="Name" AutomationProperties.LabeledBy="{Binding ElementName=PrinterLabel}" />
+            <TextBlock x:Name="NoPrinterText" Margin="0,6,0,0" TextWrapping="Wrap" Opacity="0.8" Visibility="Collapsed"
+                       Text="No printer is set up on this PC. Your choices here are kept for when one is." />
+
+            <TextBlock x:Name="PaperLabel" Text="Paper size" Style="{StaticResource Label}" />
+            <ComboBox x:Name="PaperBox" DisplayMemberPath="Description" AutomationProperties.LabeledBy="{Binding ElementName=PaperLabel}" />
+
+            <TextBlock x:Name="OrientationLabel" Text="Orientation" Style="{StaticResource Label}" />
+            <StackPanel AutomationProperties.LabeledBy="{Binding ElementName=OrientationLabel}">
+                <RadioButton x:Name="AutomaticOrientation" GroupName="Orientation" Content="_Automatic: landscape for designs wider than tall" />
+                <RadioButton x:Name="PortraitOrientation" GroupName="Orientation" Content="P_ortrait" />
+                <RadioButton x:Name="LandscapeOrientation" GroupName="Orientation" Content="_Landscape" />
+            </StackPanel>
+
+            <TextBlock x:Name="MarginLabel" Text="Margins" Style="{StaticResource Label}" />
+            <DockPanel>
+                <TextBlock x:Name="MarginUnit" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBox x:Name="MarginBox" MinHeight="40" Width="96" HorizontalAlignment="Left" VerticalContentAlignment="Center"
+                         AutomationProperties.Name="Margin on every side" />
+            </DockPanel>
+            <TextBlock x:Name="MarginHelp" Margin="0,6,0,0" TextWrapping="Wrap" Opacity="0.8"
+                       Text="Kept clear on every side, measured from the paper's edge. The printer's own unprintable edge is always kept clear." />
+            <TextBlock x:Name="MarginProblem" Margin="0,6,0,0" TextWrapping="Wrap" FontWeight="SemiBold" Visibility="Collapsed"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+
+            <TextBlock x:Name="SizeLabel" Text="Size on paper" Style="{StaticResource Label}" />
+            <StackPanel AutomationProperties.LabeledBy="{Binding ElementName=SizeLabel}">
+                <RadioButton x:Name="ShrinkToFitScaling" GroupName="Scaling">
+                    <TextBlock TextWrapping="Wrap" Text="Actual size, made smaller if it doesn't fit the paper" />
+                </RadioButton>
+                <RadioButton x:Name="ActualSizeScaling" GroupName="Scaling">
+                    <TextBlock TextWrapping="Wrap" Text="Always actual size (for stickers and labels); anything past the paper's edge is cut off" />
+                </RadioButton>
+                <RadioButton x:Name="FitToPageScaling" GroupName="Scaling">
+                    <TextBlock TextWrapping="Wrap" Text="Fit to page: as large as the paper allows" />
+                </RadioButton>
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2">
+            <TextBlock Text="Preview" Style="{StaticResource Label}" Margin="0,0,0,6" />
+            <Border Height="300" CornerRadius="8" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                <shell:PagePreview x:Name="Preview" Margin="16" />
+            </Border>
+            <TextBlock x:Name="PreviewText" Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.8" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button x:Name="OkButton" Content="OK" IsDefault="True" MinWidth="110" MinHeight="40" Style="{DynamicResource AccentButtonStyle}" />
+            <Button Content="Cancel" IsCancel="True" MinWidth="110" MinHeight="40" Margin="8,0,0,0" />
+        </StackPanel>
+    </Grid>
+</Window>

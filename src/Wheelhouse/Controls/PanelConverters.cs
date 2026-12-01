@@ -114,12 +114,65 @@ public sealed class ChoiceConverter : IValueConverter
 
 /// Installed font families as WPF font families, and whether each is a symbol font (Wingdings and
 /// friends), whose names the font picker shows in the interface font with a sample beside them.
+///
+/// WPF only lists fonts installed for everyone (in Windows\Fonts), but since Windows 10 1809 a
+/// font can also be installed just for one user, into <see cref="UserFontFolder"/>; Wheelhouse's
+/// renderer finds those through DirectWrite. A family WPF doesn't know is loaded from that folder,
+/// so the font picker and the in-place text editor show the same face the canvas draws.
 public static class FontFamilies
 {
     static readonly ConcurrentDictionary<string, MediaFontFamily> Families = new(StringComparer.OrdinalIgnoreCase);
     static readonly ConcurrentDictionary<string, bool> Symbols = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Lazy<HashSet<string>> SystemNames = new(LoadSystemNames);
+    static readonly Lazy<Dictionary<string, MediaFontFamily>> UserFamilies = new(LoadUserFamilies);
 
-    public static MediaFontFamily For(string name) => Families.GetOrAdd(name, n => new MediaFontFamily(n));
+    /// Where Windows installs fonts for the current user only.
+    public static string UserFontFolder =>
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
+
+    /// The WPF font family for <paramref name="name"/>: the installed family, or the per-user one
+    /// with that name when only the current user has it.
+    public static MediaFontFamily For(string name) => Families.GetOrAdd(name, Resolve);
+
+    static MediaFontFamily Resolve(string name)
+    {
+        if (!SystemNames.Value.Contains(name) && UserFamilies.Value.TryGetValue(name, out var userFamily)) return userFamily;
+        return new MediaFontFamily(name);
+    }
+
+    /// Every name (in every language) of the fonts WPF can see by name.
+    static HashSet<string> LoadSystemNames()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var family in Fonts.SystemFontFamilies)
+        {
+            foreach (var familyName in family.FamilyNames.Values) names.Add(familyName);
+        }
+        return names;
+    }
+
+    /// The families in the per-user font folder, by every one of their names.
+    static Dictionary<string, MediaFontFamily> LoadUserFamilies()
+    {
+        var families = new Dictionary<string, MediaFontFamily>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!System.IO.Directory.Exists(UserFontFolder)) return families;
+            var folder = new Uri(UserFontFolder.TrimEnd('\\') + "\\");
+            foreach (var family in Fonts.GetFontFamilies(folder))
+            {
+                foreach (var familyName in family.FamilyNames.Values)
+                {
+                    families.TryAdd(familyName, new MediaFontFamily(folder, "./#" + familyName));
+                }
+            }
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or UriFormatException or ArgumentException)
+        {
+            // Without the folder, per-user fonts show in the closest installed font.
+        }
+        return families;
+    }
 
     public static bool IsSymbolFont(string name) => Symbols.GetOrAdd(name, n =>
     {
