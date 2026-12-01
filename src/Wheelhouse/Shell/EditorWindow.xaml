@@ -317,16 +317,8 @@
                         <KeyBinding Command="shell:EditorCommands.Nudge" Modifiers="Shift" Key="Up" CommandParameter="{x:Static shell:EditorWindow.NudgeUp}" />
                         <KeyBinding Command="shell:EditorCommands.Nudge" Modifiers="Shift" Key="Down" CommandParameter="{x:Static shell:EditorWindow.NudgeDown}" />
                     </Border.InputBindings>
+                    <!-- The canvas draws its own status toast (Views/Canvas/CanvasView.xaml). -->
                     <ContentControl x:Name="CanvasContent" Focusable="False" IsTabStop="False" />
-                </Border>
-
-                <Border x:Name="ToastBanner" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
-                        Padding="16,8" CornerRadius="18" IsHitTestVisible="False"
-                        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
-                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
-                        Visibility="{Binding Model.Toast, Converter={StaticResource NullToCollapsed}}">
-                    <TextBlock Text="{Binding Model.Toast}" FontSize="14" FontWeight="SemiBold"
-                               controls:LiveRegion.AnnouncesChanges="True" AutomationProperties.Name="{Binding Model.Toast}" />
                 </Border>
             </Grid>
 

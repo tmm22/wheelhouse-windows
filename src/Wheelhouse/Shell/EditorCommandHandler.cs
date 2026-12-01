@@ -253,7 +253,8 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         "• Click a logo, shape or text style in the sidebar to add it, or drag it onto the canvas.\n" +
         "• Double-click text to edit it in place. Esc or Ctrl+Enter finishes.\n" +
         "• Arrow keys nudge (Shift = 10 px). Tab steps through elements.\n" +
-        "• Shift-drag keeps proportions or constrains movement. Alt-drag duplicates. Hold Ctrl to drag without snapping.\n" +
+        "• Shift-drag keeps proportions or constrains movement. Ctrl-drag or Alt-drag duplicates. Press Ctrl while dragging to turn snapping off.\n" +
+        "• Ctrl+mouse wheel or pinching zooms; the middle button or Space-drag moves the view.\n" +
         "• Remove Background works entirely on this PC. Double-click a photo to refine the cut-out.\n" +
         "• Files saved into your logo folder appear in the Brand panel automatically.\n" +
         "• Every action is in the menus: press Alt to reach them from the keyboard.",
