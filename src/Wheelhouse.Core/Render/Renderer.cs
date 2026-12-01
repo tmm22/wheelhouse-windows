@@ -234,7 +234,12 @@ public static class Renderer
     static readonly ConditionalWeakTable<PathData, SKPath>[] vectorPaths = [new(), new()];
 
     static SKPath CachedPath(PathData data, FillRule rule) =>
-        vectorPaths[rule == FillRule.EvenOdd ? 1 : 0].GetValue(data, d => d.ToSKPath(rule));
+        vectorPaths[rule == FillRule.EvenOdd ? 1 : 0].GetValue(data, d =>
+        {
+            var path = d.ToSKPath(rule);
+            _ = path.Bounds; // computed once here, so concurrent readers never race to fill it in
+            return path;
+        });
 
     public static void DrawVector(VectorContent vector, SizeD size, SKCanvas canvas)
     {
@@ -378,7 +383,8 @@ public static class Renderer
             document.EndPage();
             document.Close();
         }
-        return stream.ToArray();
+        // Embed only the glyphs used (SkiaSharp embeds whole font files).
+        return PdfFontSubsetter.Subset(stream.ToArray());
     }
 
     /// Small preview for galleries (fits within <paramref name="maxSide"/> pixels).

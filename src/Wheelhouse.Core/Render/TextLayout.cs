@@ -50,7 +50,8 @@ public sealed class TextLayout
     {
         // A snapshot, like the Swift struct: later edits to the element don't change this layout.
         Content = (TextContent)content.Copy();
-        Width = Math.Max(1, width);
+        // At least 1; an unbounded width lays out like NaturalSize does.
+        Width = double.IsNaN(width) ? 1 : Math.Clamp(width, 1, 100_000);
         data = LayoutCache.Get(Content, Width);
         font = new Lazy<SKFont>(() => FontResolver.Font(Content));
     }
@@ -238,6 +239,7 @@ public sealed class TextLayout
         /// Runs every glyph run through <paramref name="action"/> with an SKFont for its face.
         void ForEachRun(Action<Line, GlyphRun, SKFont> action)
         {
+            if (!(FontSize > 0)) return; // nothing visible at size 0
             var fonts = new Dictionary<FaceData, SKFont>();
             try
             {
@@ -293,7 +295,10 @@ public sealed class TextLayout
                                      SKPathAddMode.Append);
                 }
             });
-            return new GlyphGeometry(outlines.Detach(), anyColor ? color.Build() : null);
+            var path = outlines.Detach();
+            _ = path.Bounds; // computed once here, so concurrent readers never race to fill it in
+            _ = path.TightBounds;
+            return new GlyphGeometry(path, anyColor ? color.Build() : null);
         }
 
         static void Add(SKTextBlobBuilder builder, GlyphRun run, SKFont font, PointD origin)
@@ -386,11 +391,11 @@ public sealed class TextLayout
 
         public static LayoutData Layout(TextContent content, double width)
         {
-            double size = content.FontSize;
+            double size = double.IsFinite(content.FontSize) ? Math.Max(0, content.FontSize) : 0;
             var baseTypeface = FontResolver.Typeface(content);
             var baseFace = FaceData.For(baseTypeface);
             var text = content.DisplayText.Length == 0 ? " " : content.DisplayText;
-            double multiple = content.LineHeight;
+            double multiple = double.IsFinite(content.LineHeight) ? content.LineHeight : 1;
             var faces = new List<FaceData> { baseFace };
 
             var lines = new List<Line>();

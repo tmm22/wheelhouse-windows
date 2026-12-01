@@ -110,6 +110,26 @@ public class RenderVisualTests
         return design;
     }
 
+    /// Areas reported separately (design coordinates, including shadows and stroke overhang).
+    static readonly (string Name, int[] Elements)[] Regions =
+    [
+        ("shapes", [1, 3, 4, 5, 6, 7, 8, 9, 15]),
+        ("shadowed translucent ellipse", [2]),
+        ("rotated, flipped, cropped, masked image", [10]),
+        ("vector", [20]),
+        ("text", TextElements),
+    ];
+
+    static Func<int, int, bool> Inside(Design design, double scale, int[] elements)
+    {
+        var boxes = elements.Select(n => design.FindElement(Id(n))!.BoundingBox.InsetBy(-12, -12)).ToArray();
+        return (x, y) =>
+        {
+            var p = new PointD((x + 0.5) / scale, (y + 0.5) / scale);
+            return boxes.Any(b => b.Contains(p));
+        };
+    }
+
     static (DiffStats All, DiffStats NonText) RenderAndCompare(double scale, bool transparent, string reference, string name)
     {
         var design = MacPngDesign();
@@ -121,32 +141,63 @@ public class RenderVisualTests
         var nonText = Compare(ours, mac, OutsideText(design, scale), null);
         Save(ours, $"{name}.png");
         Save(diff, $"{name}-diff.png");
-        File.AppendAllText(Path.Combine(OutputDirectory, "stats.txt"),
-                           $"{name}: all {all}\n{name}: non-text {nonText}\n", Encoding.UTF8);
+        var report = new StringBuilder();
+        report.Append($"{name}: all {all}\n{name}: non-text {nonText}\n");
+        foreach (var (region, elements) in Regions)
+            report.Append($"{name}:   {region}: {Compare(ours, mac, Inside(design, scale, elements), null)}\n");
+        File.AppendAllText(Path.Combine(OutputDirectory, "stats.txt"), report.ToString(), Encoding.UTF8);
         return (all, nonText);
+    }
+
+    // Thresholds: shapes, vectors, the image and shadows must match the Mac closely (anti-aliasing
+    // differences only). Text is looser: the Mac's PNG export snaps glyph origins to whole pixels
+    // (Core Graphics bitmap contexts don't position glyphs at subpixel offsets), while this renderer
+    // keeps the exact positions the Mac canvas and PDF use.
+
+    static void AssertClose(DiffStats all, DiffStats nonText)
+    {
+        Assert.True(nonText.MeanAbs < 0.45 && nonText.FractionOver16 < 0.005 && nonText.FractionOver64 < 0.0005, $"non-text: {nonText}");
+        Assert.True(all.MeanAbs < 1.25 && all.FractionOver64 < 0.006, $"all: {all}");
     }
 
     [Fact]
     public void MatchesTheMacAt1x()
     {
         var (all, nonText) = RenderAndCompare(1, false, "mac/everything@1x.png", "everything@1x");
-        Assert.True(nonText.MeanAbs < 0.5 && nonText.FractionOver64 < 0.002, $"non-text: {nonText}");
-        Assert.True(all.MeanAbs < 1.5 && all.FractionOver64 < 0.01, $"all: {all}");
+        AssertClose(all, nonText);
     }
 
     [Fact]
     public void MatchesTheMacAt2x()
     {
         var (all, nonText) = RenderAndCompare(2, false, "mac/everything@2x.png", "everything@2x");
-        Assert.True(nonText.MeanAbs < 0.5 && nonText.FractionOver64 < 0.002, $"non-text: {nonText}");
-        Assert.True(all.MeanAbs < 1.5 && all.FractionOver64 < 0.01, $"all: {all}");
+        AssertClose(all, nonText);
     }
 
     [Fact]
     public void MatchesTheMacTransparent()
     {
         var (all, nonText) = RenderAndCompare(1, true, "mac/everything-transparent.png", "everything-transparent");
-        Assert.True(nonText.MeanAbs < 0.5 && nonText.FractionOver64 < 0.002, $"non-text: {nonText}");
-        Assert.True(all.MeanAbs < 1.5 && all.FractionOver64 < 0.01, $"all: {all}");
+        AssertClose(all, nonText);
+    }
+
+    /// Mirrors the Swift VisualDumpTests: writes the sample design (with a shadow) as PNG to
+    /// WH_RENDER_DIR for eyeballing. Does nothing unless that variable is set.
+    [Fact]
+    public void DumpSampleRender()
+    {
+        var dir = Environment.GetEnvironmentVariable("WH_RENDER_DIR");
+        if (string.IsNullOrEmpty(dir)) return;
+        Directory.CreateDirectory(dir);
+        var design = new Design(new SizeD(400, 300), RGBAColor.White);
+        design.Elements.Add(new Element(new RectD(20, 20, 100, 60), new ShapeContent(ShapeKind.Rectangle) { Fill = RGBAColor.BrandBlue, CornerRadius = 8 }) { Rotation = 15 });
+        var text = new TextContent("Hello\nWheelhouse") { FontFamily = "Helvetica", PostScriptName = "Helvetica-Bold", FontSize = 32, Color = RGBAColor.BrandOrange, Alignment = TextAlignment.Center };
+        var size = new TextLayout(text, 260).Size;
+        design.Elements.Add(new Element(new RectD(new PointD(60, 120), size), text) { Shadow = new Shadow() });
+        design.Elements.Add(new Element(new RectD(300, 200, 50, 50),
+                                        new VectorContent([new VectorPath(PathData.Parse("M0 0 L10 0 L10 10 Z"), RGBAColor.Black)], new RectD(0, 0, 10, 10))));
+        using var image = Renderer.MakeImage(design, scale: 2)!;
+        File.WriteAllBytes(Path.Combine(dir, "sample.png"), ImageImport.EncodePng(image)!);
+        File.WriteAllBytes(Path.Combine(dir, "sample.pdf"), Renderer.MakePdf(design)!);
     }
 }

@@ -215,6 +215,20 @@ public partial class TextLayoutTests
     }
 
     [Fact]
+    public void ToleratesDegenerateInput()
+    {
+        Assert.Equal(1, new TextLayout(Arial("Hi"), double.NaN).Width);
+        Assert.Equal(100_000, new TextLayout(Arial("Hi"), double.PositiveInfinity).Width);
+        var zero = new TextLayout(Arial("Nothing to see", 0), 100);
+        Assert.Equal(1, zero.LineCount);
+        Assert.Equal(0, zero.Size.Height);
+        using var path = zero.OutlinePath();
+        Assert.True(path.IsEmpty);
+        var controls = new TextLayout(Arial("a\u0001b\u200Dc"), 100);
+        Assert.All(controls.Data.Lines[0].Runs, r => Assert.DoesNotContain((ushort)0, r.Glyphs));
+    }
+
+    [Fact]
     public void LayoutsAreSnapshotsAndShared()
     {
         var content = Arial("Shared layout");

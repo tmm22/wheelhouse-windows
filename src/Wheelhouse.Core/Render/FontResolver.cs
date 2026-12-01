@@ -60,9 +60,14 @@ public static class FontResolver
         // 1. The exact face. Look in the element's own family first (cheap), then everywhere.
         if (!string.IsNullOrEmpty(postScriptName))
         {
-            if (catalog.CanonicalFamily(family) is { } own &&
-                catalog.FamilyInfo(own).Faces.FirstOrDefault(f => PostScriptEquals(f.Face.PostScriptName, postScriptName)) is { } hit)
-                return hit.Typeface;
+            // The element's family, then the family the PostScript name spells ("TimesNewRomanPS-BoldMT"
+            // → "Times New Roman"), then every installed face (built once per process).
+            foreach (var candidate in new[] { catalog.CanonicalFamily(family), catalog.FamilyForPostScriptName(postScriptName) })
+            {
+                if (candidate is not null &&
+                    catalog.FamilyInfo(candidate).Faces.FirstOrDefault(f => PostScriptEquals(f.Face.PostScriptName, postScriptName)) is { } hit)
+                    return hit.Typeface;
+            }
             if (catalog.TypefaceForPostScriptName(postScriptName) is { } exact) return exact;
         }
 
@@ -177,6 +182,16 @@ public static class FontResolver
         var face = FaceData.For(Typeface(content));
         return (face.Ascent + face.Descent + face.Leading) * content.FontSize;
     }
+
+    /// Builds the font caches (every face's PostScript name, the font picker list) in the background,
+    /// so the first document that names a font installed under another family, or the first look at
+    /// the font picker, doesn't wait for it. Call once at startup; safe to call any time.
+    public static Task WarmUpAsync() => Task.Run(() =>
+    {
+        var catalog = Catalog.Current;
+        catalog.TypefaceForPostScriptName("-");
+        _ = catalog.AllFamilies.Value;
+    });
 
     /// Forgets everything cached about installed fonts (call after installing or removing fonts).
     public static void Refresh()
@@ -389,6 +404,8 @@ public static class FontResolver
 
         public readonly IReadOnlyList<string> Families;
         readonly Dictionary<string, string> canonical;
+        /// Lower-case family names without spaces, for matching PostScript names.
+        readonly Dictionary<string, string> compact;
         readonly ConcurrentDictionary<string, FamilyEntry> familyInfo = new(StringComparer.OrdinalIgnoreCase);
         readonly Lazy<Dictionary<string, SKTypeface>> postScriptIndex;
         public readonly Lazy<IReadOnlyList<InstalledFontFamily>> AllFamilies;
@@ -405,7 +422,12 @@ public static class FontResolver
                 .ToArray();
             Families = names;
             canonical = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var n in names) canonical.TryAdd(n, n);
+            compact = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var n in names)
+            {
+                canonical.TryAdd(n, n);
+                compact.TryAdd(n.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant(), n);
+            }
             postScriptIndex = new(BuildPostScriptIndex, LazyThreadSafetyMode.ExecutionAndPublication);
             AllFamilies = new(() => Families.Select(f => FamilyInfo(f).Public).Where(f => f.Faces.Count > 0).ToArray(),
                               LazyThreadSafetyMode.ExecutionAndPublication);
@@ -441,6 +463,20 @@ public static class FontResolver
             // Lightest first, upright before italic, narrow before wide (stable for equal faces).
             faces = faces.OrderBy(f => f.Face.Weight).ThenBy(f => f.Face.IsItalic).ThenBy(f => f.Face.Width).ToList();
             return new FamilyEntry(new InstalledFontFamily(family, faces.Select(f => f.Face).ToArray()), faces);
+        }
+
+        /// The installed family whose name, without spaces, starts the PostScript name
+        /// ("TimesNewRomanPS-BoldMT" → "Times New Roman", "Arial-BoldMT" → "Arial").
+        public string? FamilyForPostScriptName(string postScriptName)
+        {
+            int dash = postScriptName.IndexOf('-');
+            var stem = (dash > 0 ? postScriptName[..dash] : postScriptName).ToLowerInvariant();
+            if (compact.TryGetValue(stem, out var name)) return name;
+            foreach (var suffix in new[] { "psmt", "mt", "ps" })
+            {
+                if (stem.EndsWith(suffix, StringComparison.Ordinal) && compact.TryGetValue(stem[..^suffix.Length], out name)) return name;
+            }
+            return null;
         }
 
         public SKTypeface? TypefaceForPostScriptName(string postScriptName)

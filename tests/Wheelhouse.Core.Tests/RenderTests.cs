@@ -368,6 +368,29 @@ public class RenderTests
         var streams = Streams(pdf).ToList();
         Assert.Contains(streams, s => s.Contains("BT") && (s.Contains("Tj") || s.Contains("TJ")));
         Assert.Contains(streams, s => s.Contains("beginbfchar") || s.Contains("beginbfrange"));
+        // Fonts are subset to the glyphs used (whole Arial Bold, Georgia Italic and Times New Roman
+        // would be over 1 MB), and the cross-reference table still points at every object.
+        Assert.True(pdf.Length < 250_000, $"{pdf.Length} bytes");
+        AssertValidCrossReferences(pdf);
+    }
+
+    /// Every in-use xref entry points at "N 0 obj", and startxref points at the table.
+    internal static void AssertValidCrossReferences(byte[] pdf)
+    {
+        var text = Encoding.Latin1.GetString(pdf);
+        int startXref = text.LastIndexOf("startxref", StringComparison.Ordinal);
+        var xrefOffset = int.Parse(Regex.Match(text[startXref..], @"startxref\s+(\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
+        Assert.StartsWith("xref", text[xrefOffset..]);
+        var header = Regex.Match(text[xrefOffset..], @"xref\s+0 (\d+)\s+");
+        int count = int.Parse(header.Groups[1].Value, CultureInfo.InvariantCulture);
+        var entries = Regex.Matches(text[(xrefOffset + header.Length)..], @"(\d{10}) (\d{5}) ([nf])");
+        Assert.True(entries.Count >= count);
+        for (int i = 1; i < count; i++)
+        {
+            if (entries[i].Groups[3].Value != "n") continue;
+            int offset = int.Parse(entries[i].Groups[1].Value, CultureInfo.InvariantCulture);
+            Assert.StartsWith($"{i} 0 obj", text[offset..]);
+        }
     }
 
     [Fact]
