@@ -77,13 +77,15 @@
                                          CommandParameter="{x:Static editor:AlignEdge.Bottom}" Margin="0,0,0,4" />
                 </WrapPanel>
                 <TextBlock Text="{Binding AlignCaption}" Style="{StaticResource PanelCaption}" />
-                <UniformGrid Columns="2" Margin="0,6,0,0" Visibility="{Binding CanDistribute, Converter={StaticResource PanelVisible}}">
+                <TextBlock Text="Space evenly" Style="{StaticResource PanelCaption}" Margin="0,8,0,0"
+                           Visibility="{Binding CanDistribute, Converter={StaticResource PanelVisible}}" />
+                <UniformGrid Columns="2" Margin="0,4,0,0" Visibility="{Binding CanDistribute, Converter={StaticResource PanelVisible}}">
                     <Button Command="{Binding DistributeHorizontallyCommand}" Style="{StaticResource PanelWideButton}" Margin="0,0,4,0"
                             AutomationProperties.Name="Space evenly horizontally" ToolTip="Equal gaps from left to right">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{x:Static controls:PanelIcons.DistributeHorizontally}" Width="16" Height="16" Stretch="Uniform" Margin="0,0,6,0"
                                   Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
-                            <TextBlock Text="Space evenly ↔" />
+                            <TextBlock Text="Horizontally" />
                         </StackPanel>
                     </Button>
                     <Button Command="{Binding DistributeVerticallyCommand}" Style="{StaticResource PanelWideButton}" Margin="4,0,0,0"
@@ -91,7 +93,7 @@
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{x:Static controls:PanelIcons.DistributeVertically}" Width="16" Height="16" Stretch="Uniform" Margin="0,0,6,0"
                                   Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
-                            <TextBlock Text="Space evenly ↕" />
+                            <TextBlock Text="Vertically" />
                         </StackPanel>
                     </Button>
                 </UniformGrid>
