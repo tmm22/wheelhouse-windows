@@ -1,10 +1,11 @@
-namespace Wheelhouse.Core;
+using System.Text;
 
-// CONTRACT STUB — owned by the SVG port. Keep these signatures; add members freely.
+namespace Wheelhouse.Core;
 
 public sealed record SvgExportOptions
 {
     /// Convert text to vector outlines (looks identical everywhere and suits cutters/engravers).
+    /// When false, text stays editable as <c>&lt;text&gt;</c>, but needs the same fonts installed to look right.
     public bool TextAsOutlines { get; init; } = true;
     public bool IncludeBackground { get; init; } = true;
     /// Area to export, in design coordinates (default: the whole artboard).
@@ -13,9 +14,265 @@ public sealed record SvgExportOptions
     public IReadOnlySet<Guid>? OnlyElements { get; init; }
 }
 
-/// Writes SVG in real-world units (mm/in from the design's unit) so cutters get the right size.
+/// Writes designs as standalone SVG 1.1 files, sized in real-world units (mm/in… from the design's
+/// unit) so cutters get the right size. Shadows become filters, image crops and rounded corners clip
+/// paths, cut-out images are embedded with their mask applied, and text is written either as glyph
+/// outlines or as editable <c>&lt;text&gt;</c> with one <c>&lt;tspan&gt;</c> per laid-out line.
 public static class SvgExporter
 {
-    public static string Export(Design design, SvgExportOptions? options = null) => throw new NotImplementedException();
-    public static byte[] ExportData(Design design, SvgExportOptions? options = null) => throw new NotImplementedException();
+    public static string Export(Design design, SvgExportOptions? options = null) =>
+        new Writer(design, options ?? new SvgExportOptions()).Run();
+
+    /// The SVG as UTF-8 bytes (no byte-order mark).
+    public static byte[] ExportData(Design design, SvgExportOptions? options = null) =>
+        new UTF8Encoding(false).GetBytes(Export(design, options));
+
+    sealed class Writer(Design design, SvgExportOptions options)
+    {
+        readonly List<string> defs = [];
+        readonly List<string> body = [];
+        int counter;
+
+        string NextId(string prefix)
+        {
+            counter++;
+            return prefix + counter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        public string Run()
+        {
+            var region = options.Region ?? design.Bounds;
+            var unit = design.Unit;
+            string Dimension(double px) =>
+                unit == MeasurementUnit.Px ? N(px) : NumberFormat.Format(unit.FromPixels(px), 4) + unit.Symbol();
+            if (options.IncludeBackground && design.Background is { } bg)
+            {
+                body.Add($"<rect x=\"{N(region.MinX)}\" y=\"{N(region.MinY)}\" width=\"{N(region.Width)}\" height=\"{N(region.Height)}\"{Paint("fill", bg)}/>");
+            }
+            foreach (var element in design.Elements)
+            {
+                if (element.IsHidden) continue;
+                if (options.OnlyElements is { } only && !only.Contains(element.Id)) continue;
+                Write(element);
+            }
+            var output = new StringBuilder();
+            output.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+            output.Append("<!-- Created with Wheelhouse -->\n");
+            output.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" version=\"1.1\" ");
+            output.Append($"width=\"{Dimension(region.Width)}\" height=\"{Dimension(region.Height)}\" ");
+            output.Append($"viewBox=\"{N(region.MinX)} {N(region.MinY)} {N(region.Width)} {N(region.Height)}\">\n");
+            if (defs.Count > 0)
+            {
+                output.Append("  <defs>\n");
+                foreach (var d in defs) output.Append("    ").Append(d).Append('\n');
+                output.Append("  </defs>\n");
+            }
+            foreach (var line in body) output.Append("  ").Append(line).Append('\n');
+            output.Append("</svg>\n");
+            return output.ToString();
+        }
+
+        void Write(Element element)
+        {
+            var outerAttributes = $" id=\"{NextId("wh-")}\" data-name=\"{Escape(element.Name)}\"";
+            if (element.Opacity < 1) outerAttributes += $" opacity=\"{N(element.Opacity)}\"";
+            if (element.Shadow is { } shadow)
+            {
+                var id = NextId("shadow-");
+                defs.Add($"<filter id=\"{id}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\" color-interpolation-filters=\"sRGB\">"
+                    + $"<feDropShadow dx=\"{N(shadow.OffsetX)}\" dy=\"{N(shadow.OffsetY)}\" "
+                    + $"stdDeviation=\"{N(shadow.Blur / 2)}\" flood-color=\"{shadow.Color.HexString}\" "
+                    + $"flood-opacity=\"{N(shadow.Color.Alpha)}\"/></filter>");
+                outerAttributes += $" filter=\"url(#{id})\"";
+            }
+            var t = element.Transform;
+            var matrix = $"matrix({N(t.A, 6)} {N(t.B, 6)} {N(t.C, 6)} {N(t.D, 6)} {N(t.Tx)} {N(t.Ty)})";
+            body.Add($"<g{outerAttributes}>");
+            body.Add($"  <g transform=\"{matrix}\">");
+            foreach (var line in Content(element)) body.Add("    " + line);
+            body.Add("  </g>");
+            body.Add("</g>");
+        }
+
+        List<string> Content(Element element)
+        {
+            var size = element.Frame.Size;
+            switch (element.Content)
+            {
+                case ShapeContent shape:
+                    {
+                        var paths = ShapeGeometry.Paths(shape, size);
+                        using var bodyPath = paths.Body;
+                        using var headPath = paths.Head;
+                        var attrs = shape.ShapeKind.IsOpen() ? " fill=\"none\"" : (shape.Fill is { } fill ? Paint("fill", fill) : " fill=\"none\"");
+                        if (shape.Stroke is { Width: > 0 } stroke) attrs += StrokeAttributes(stroke);
+                        var lines = new List<string> { $"<path d=\"{PathData.FromSKPath(bodyPath).SvgString()}\"{attrs}/>" };
+                        if (headPath is not null && shape.Stroke is { } headStroke)
+                        {
+                            lines.Add($"<path d=\"{PathData.FromSKPath(headPath).SvgString()}\"{Paint("fill", headStroke.Color)}/>");
+                        }
+                        return lines;
+                    }
+                case TextContent text:
+                    return TextLines(text, size.Width);
+                case ImageContent image:
+                    return ImageLines(image, size);
+                case VectorContent vector:
+                    {
+                        var vb = vector.ViewBox;
+                        if (!(vb.Width > 0 && vb.Height > 0)) return [];
+                        double sx = size.Width / vb.Width, sy = size.Height / vb.Height;
+                        var lines = new List<string> { $"<g transform=\"matrix({N(sx, 6)} 0 0 {N(sy, 6)} {N(-vb.MinX * sx, 4)} {N(-vb.MinY * sy, 4)})\">" };
+                        foreach (var path in vector.Paths)
+                        {
+                            var attrs = path.Fill is { } fill ? Paint("fill", fill) : " fill=\"none\"";
+                            if (path.FillRule == FillRule.EvenOdd) attrs += " fill-rule=\"evenodd\"";
+                            if (path.Stroke is { Width: > 0 } stroke) attrs += StrokeAttributes(stroke);
+                            if (path.Opacity < 1) attrs += $" opacity=\"{N(path.Opacity)}\"";
+                            lines.Add($"  <path d=\"{path.Data.SvgString(precision: 4)}\"{attrs}/>");
+                        }
+                        lines.Add("</g>");
+                        return lines;
+                    }
+                default:
+                    return [];
+            }
+        }
+
+        List<string> TextLines(TextContent text, double width)
+        {
+            if (text.DisplayText.Length == 0) return [];
+            var layout = new TextLayout(text, width);
+            if (options.TextAsOutlines)
+            {
+                var attrs = Paint("fill", text.Color);
+                if (text.Outline is { Width: > 0 } outline) attrs += StrokeAttributes(outline);
+                using var outlinePath = layout.OutlinePath();
+                return [$"<path d=\"{PathData.FromSKPath(outlinePath).SvgString()}\"{attrs}/>"];
+            }
+            var typeface = layout.Font.Typeface ?? FontResolver.Typeface(text);
+            var family = typeface.FamilyName;
+            var textAttrs = $" font-family=\"{Escape(family)}\" font-size=\"{N(text.FontSize)}\"";
+            int weight = FontResolver.CssWeight(typeface);
+            if (weight != 400) textAttrs += $" font-weight=\"{weight.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"";
+            if (FontResolver.IsItalic(typeface)) textAttrs += " font-style=\"italic\"";
+            if (text.LetterSpacing != 0) textAttrs += $" letter-spacing=\"{N(text.LetterSpacing)}\"";
+            textAttrs += Paint("fill", text.Color);
+            if (text.Outline is { Width: > 0 } textOutline)
+            {
+                textAttrs += StrokeAttributes(textOutline) + " paint-order=\"stroke\"";
+            }
+            var decorations = new List<string>();
+            if (text.Underline) decorations.Add("underline");
+            if (text.Strikethrough) decorations.Add("line-through");
+            if (decorations.Count > 0) textAttrs += $" text-decoration=\"{string.Join(' ', decorations)}\"";
+            var anchor = text.Alignment switch
+            {
+                TextAlignment.Center => "middle",
+                TextAlignment.Right => "end",
+                _ => "start",
+            };
+            if (anchor != "start") textAttrs += $" text-anchor=\"{anchor}\"";
+            var lines = new List<string> { $"<text xml:space=\"preserve\"{textAttrs}>" };
+            var strings = layout.LineStrings;
+            var origins = layout.LineOrigins;
+            for (int i = 0; i < origins.Count; i++)
+            {
+                var origin = origins[i];
+                double w = layout.LineWidth(i);
+                double x = anchor switch
+                {
+                    "middle" => origin.X + w / 2,
+                    "end" => origin.X + w,
+                    _ => origin.X,
+                };
+                lines.Add($"  <tspan x=\"{N(x)}\" y=\"{N(origin.Y)}\">{Escape(strings[i])}</tspan>");
+            }
+            lines.Add("</text>");
+            return lines;
+        }
+
+        List<string> ImageLines(ImageContent image, SizeD size)
+        {
+            if (ImageData(image) is not { } encoded) return [];
+            var (data, mime) = encoded;
+            var crop = image.Crop;
+            var full = new RectD(-crop.MinX / crop.Width * size.Width, -crop.MinY / crop.Height * size.Height,
+                                 size.Width / crop.Width, size.Height / crop.Height);
+            var tag = $"<image x=\"{N(full.MinX)}\" y=\"{N(full.MinY)}\" width=\"{N(full.Width)}\" height=\"{N(full.Height)}\" "
+                + $"preserveAspectRatio=\"none\" xlink:href=\"data:{mime};base64,{Convert.ToBase64String(data)}\"/>";
+            if (!(image.IsCropped || image.CornerRadius > 0)) return [tag];
+            var id = NextId("clip-");
+            double r = Math.Min(image.CornerRadius, Math.Min(size.Width, size.Height) / 2);
+            var rx = r > 0 ? $" rx=\"{N(r)}\"" : "";
+            defs.Add($"<clipPath id=\"{id}\"><rect width=\"{N(size.Width)}\" height=\"{N(size.Height)}\"{rx}/></clipPath>");
+            return [$"<g clip-path=\"url(#{id})\">", "  " + tag, "</g>"];
+        }
+
+        /// The encoded image to embed: the original file, or a PNG with the cut-out mask applied.
+        (byte[] Data, string Mime)? ImageData(ImageContent image)
+        {
+            if (image.MaskAssetId is not null)
+            {
+                // The store owns (and caches) the composited image, so it isn't disposed here.
+                if (ImageStore.Shared.Image(image, design.Assets) is not { } composited
+                    || ImageImport.EncodePng(composited) is not { } png) return null;
+                return (png, "image/png");
+            }
+            if (!design.Assets.TryGetValue(image.AssetId, out var data)) return null;
+            bool isJpeg = data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
+            return (data, isJpeg ? "image/jpeg" : "image/png");
+        }
+
+        string StrokeAttributes(Stroke stroke)
+        {
+            var s = Paint("stroke", stroke.Color) + $" stroke-width=\"{N(stroke.Width)}\"";
+            if (stroke.Join != StrokeJoin.Miter) s += $" stroke-linejoin=\"{JoinName(stroke.Join)}\"";
+            if (stroke.EffectiveCap != StrokeCap.Butt) s += $" stroke-linecap=\"{CapName(stroke.EffectiveCap)}\"";
+            var dash = stroke.DashPattern;
+            if (dash.Length > 0) s += $" stroke-dasharray=\"{string.Join(' ', dash.Select(d => N(d)))}\"";
+            return s;
+        }
+
+        static string JoinName(StrokeJoin join) => join switch
+        {
+            StrokeJoin.Round => "round",
+            StrokeJoin.Bevel => "bevel",
+            _ => "miter",
+        };
+
+        static string CapName(StrokeCap cap) => cap switch
+        {
+            StrokeCap.Round => "round",
+            StrokeCap.Square => "square",
+            _ => "butt",
+        };
+
+        static string Paint(string attribute, RGBAColor color)
+        {
+            var s = $" {attribute}=\"{color.HexString}\"";
+            if (color.Alpha < 1) s += $" {attribute}-opacity=\"{N(color.Alpha)}\"";
+            return s;
+        }
+
+        static string N(double v, int precision = 3) => NumberFormat.Format(v, precision);
+
+        static string Escape(string s)
+        {
+            var sb = new StringBuilder(s.Length);
+            foreach (char ch in s)
+            {
+                switch (ch)
+                {
+                    case '&': sb.Append("&amp;"); break;
+                    case '<': sb.Append("&lt;"); break;
+                    case '>': sb.Append("&gt;"); break;
+                    case '"': sb.Append("&quot;"); break;
+                    case '\'': sb.Append("&apos;"); break;
+                    default: sb.Append(ch); break;
+                }
+            }
+            return sb.ToString();
+        }
+    }
 }
