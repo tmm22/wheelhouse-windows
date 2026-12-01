@@ -55,6 +55,7 @@ public partial class App : Application
             // Without a Jump List everything else still works.
         }
         Documents.Start(Options);
+        if (Options.SnapshotDirectory is { } snapshots) Automation.Walkthrough.Start(snapshots, Documents);
 
         _instance?.Listen(options => Dispatcher.InvokeAsync(() => Documents.HandleLaunch(options)));
     }

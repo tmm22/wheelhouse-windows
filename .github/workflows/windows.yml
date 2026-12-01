@@ -60,10 +60,20 @@ jobs:
         continue-on-error: true
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
 
+      # Stand-in logo files (no real brand files in the repository) where the app looks for logos.
+      - name: Put the demo logos in the logo folder
+        if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
+        shell: pwsh
+        run: |
+          $logos = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Production Designs\Logo'
+          New-Item -ItemType Directory -Force $logos | Out-Null
+          Copy-Item tests/Fixtures/demo-logos/* $logos -Force
+          Get-ChildItem $logos | Format-Table Name, Length
+
       - name: Launch the app and take screenshots
         if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
         shell: pwsh
-        run: ./scripts/ci/launch-and-capture.ps1 -Exe publish/x64/Wheelhouse.exe -OutDir "$env:RUNNER_TEMP/screenshots"
+        run: ./scripts/ci/launch-and-capture.ps1 -Exe publish/x64/Wheelhouse.exe -OutDir "$env:RUNNER_TEMP/screenshots" -Walkthrough
 
       - name: Build installers
         if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
