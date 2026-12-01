@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The editor engine: live editing state, every editing operation with undo, documents (save,
+    autosave, versions), settings, the logo library and clipboard/export data. No UI framework,
+    so it builds and its tests run on macOS, Linux and Windows; the WPF app binds to it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Wheelhouse.Editor</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Wheelhouse.Core\Wheelhouse.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Wheelhouse.Editor.Tests" />
+  </ItemGroup>
+</Project>

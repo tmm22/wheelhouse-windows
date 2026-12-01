@@ -1,8 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Wheelhouse.Core/Wheelhouse.Core.csproj" />
+    <Project Path="src/Wheelhouse.Editor/Wheelhouse.Editor.csproj" />
+    <Project Path="src/Wheelhouse/Wheelhouse.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Wheelhouse.Core.Tests/Wheelhouse.Core.Tests.csproj" />
+    <Project Path="tests/Wheelhouse.Editor.Tests/Wheelhouse.Editor.Tests.csproj" />
   </Folder>
 </Solution>

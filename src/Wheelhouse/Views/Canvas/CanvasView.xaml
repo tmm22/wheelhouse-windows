@@ -1,0 +1,11 @@
+<!-- PLACEHOLDER: built in the next phase -->
+<UserControl x:Class="Wheelhouse.Views.Canvas.CanvasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True" FocusVisualStyle="{x:Null}"
+             AutomationProperties.Name="Canvas">
+    <Grid>
+        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Opacity="0.6"
+                   Text="{Binding Design.Size, StringFormat='Canvas {0}'}" />
+    </Grid>
+</UserControl>

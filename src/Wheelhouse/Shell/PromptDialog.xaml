@@ -1,0 +1,14 @@
+<Window x:Class="Wheelhouse.Shell.PromptDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Icon="/Assets/Wheelhouse.ico">
+    <!-- A question with clearly named buttons ("Save", "Don't Save", "Cancel") rather than Yes/No,
+         so it reads well with Narrator and can be answered by voice. -->
+    <StackPanel Margin="24">
+        <TextBlock x:Name="MessageText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock x:Name="DetailsText" Margin="0,10,0,0" TextWrapping="Wrap" Opacity="0.8" />
+        <StackPanel x:Name="ButtonPanel" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0" />
+    </StackPanel>
+</Window>

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Windows app: WPF with the Windows 11 Fluent theme. One window per open .wheelhouse
+    document; the editing engine lives in Wheelhouse.Editor and drawing in Wheelhouse.Core.
+    Compiles on macOS/Linux too (EnableWindowsTargeting) but only runs on Windows.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Wheelhouse</AssemblyName>
+    <RootNamespace>Wheelhouse</RootNamespace>
+    <ApplicationIcon>Assets\Wheelhouse.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Title>Wheelhouse</Title>
+    <Description>Design studio for Wheelie Mods graphics</Description>
+    <!-- WPF's Fluent theme (Application.ThemeMode) is still marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- LibraryImport (Shell/NativeMethods.cs) generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      Imaging/PlatformImaging.cs registers the Windows Imaging Component decoder with
+      ImageImport.PlatformDecoder when WHEELHOUSE_PLATFORM_DECODER is defined. Define it here once
+      the Core imaging port provides that property.
+    -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp.Views.WPF" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Wheelhouse.Editor\Wheelhouse.Editor.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Wheelhouse.ico" />
+  </ItemGroup>
+</Project>

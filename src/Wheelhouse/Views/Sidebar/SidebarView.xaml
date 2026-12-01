@@ -1,0 +1,10 @@
+<!-- PLACEHOLDER: built in the next phase -->
+<UserControl x:Class="Wheelhouse.Views.Sidebar.SidebarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="Sidebar">
+    <StackPanel Margin="16">
+        <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding SidebarTab}" />
+        <TextBlock Margin="0,8,0,0" Opacity="0.6" TextWrapping="Wrap" Text="Brand, Shapes, Text and Layers panels" />
+    </StackPanel>
+</UserControl>
