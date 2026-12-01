@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="440" viewBox="0 0 600 440">
+  <!-- Stand-in logo for the automated UI walkthrough on CI (an original placeholder mark, not a real brand file). -->
+  <title>Demo stacked logo</title>
+  <!-- Mark: a ring with a swoosh through it. -->
+  <circle cx="300" cy="120" r="86" fill="none" stroke="#4E88CA" stroke-width="22"/>
+  <path d="M214 176 C252 70 340 52 392 96 L372 118 C332 86 278 98 246 186 Z" fill="#E35F41"/>
+  <circle cx="300" cy="120" r="20" fill="#E35F41"/>
+  <!-- Word shapes standing in for the name. -->
+  <g fill="#4E88CA">
+    <path d="M70 250 h20 l10 46 l12 -46 h16 l12 46 l10 -46 h20 l-20 72 h-18 l-12 -44 l-12 44 h-18 Z"/>
+    <rect x="196" y="250" width="20" height="72" rx="4"/>
+    <rect x="196" y="276" width="52" height="18" rx="4"/>
+    <rect x="232" y="250" width="20" height="72" rx="4"/>
+    <rect x="270" y="250" width="56" height="18" rx="4"/>
+    <rect x="270" y="250" width="20" height="72" rx="4"/>
+    <rect x="270" y="277" width="48" height="16" rx="4"/>
+    <rect x="270" y="304" width="56" height="18" rx="4"/>
+    <rect x="344" y="250" width="56" height="18" rx="4"/>
+    <rect x="344" y="250" width="20" height="72" rx="4"/>
+    <rect x="344" y="277" width="48" height="16" rx="4"/>
+    <rect x="344" y="304" width="56" height="18" rx="4"/>
+    <rect x="418" y="250" width="20" height="72" rx="4"/>
+    <rect x="418" y="304" width="52" height="18" rx="4"/>
+    <circle cx="510" cy="286" r="26" fill="none" stroke="#4E88CA" stroke-width="18"/>
+  </g>
+  <!-- Tagline bar. -->
+  <rect x="140" y="352" width="320" height="24" rx="12" fill="#E35F41"/>
+  <rect x="210" y="394" width="180" height="14" rx="7" fill="#4E88CA"/>
+</svg>

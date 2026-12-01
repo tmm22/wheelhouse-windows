@@ -1,0 +1,904 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using SkiaSharp;
+using Wheelhouse.Core;
+using Wheelhouse.Editor;
+using Wheelhouse.Shell;
+using Wheelhouse.Views.Canvas;
+using Wheelhouse.Views.Cutout;
+using Wheelhouse.Views.Export;
+using Wheelhouse.Views.Settings;
+
+namespace Wheelhouse.Automation;
+
+/// Scripted walkthrough used to check the UI without clicking around (the Mac's DebugAutomation):
+///
+///     Wheelhouse.exe --snapshot-dir C:\shots [--theme dark]
+///
+/// Builds a demo design (logo and photo from the logo folder, a text style, a star), captures each
+/// window state to PNG, drives the canvas with simulated pointer and keyboard input and checks the
+/// results, exports the design, then closes everything without asking to save and exits with code
+/// 0, or 1 when a check failed. <c>log.txt</c> in the folder lists every check.
+///
+/// Every step is guarded: an exception or a step that takes too long is logged as a failure and the
+/// walkthrough carries on; unexpected dialogs are reported and closed; and a watchdog ends the
+/// process if the whole thing hasn't finished after <see cref="Deadline"/>.
+sealed class Walkthrough
+{
+    /// Comfortably inside CI's 10-minute wait (scripts/ci/launch-and-capture.ps1).
+    static readonly TimeSpan Deadline = TimeSpan.FromMinutes(8);
+    /// Demo files looked up in the logo folder (CI copies tests/Fixtures/demo-logos there).
+    const string StackedLogoFile = "stacked-logo-coloured.svg";
+    const string PhotoFile = "wheelchair-only-logo-coloured.png";
+    const string TypedText = "Built for you";
+
+    /// Static so they stay alive (and keep firing) whatever happens to the walkthrough itself.
+    static Timer? s_watchdog;
+    static Timer? s_exitBackstop;
+
+    readonly string _out;
+    readonly DocumentController _documents;
+    readonly Dispatcher _dispatcher;
+    readonly WalkthroughLog _log;
+    DialogGuard? _guard;
+    EditorWindow? _window;
+    bool? _snappingBefore;
+    volatile int _elementCount;
+
+    Walkthrough(string directory, DocumentController documents)
+    {
+        _out = directory;
+        _documents = documents;
+        _dispatcher = Dispatcher.CurrentDispatcher;
+        Directory.CreateDirectory(directory);
+        _log = new WalkthroughLog(Path.Combine(directory, "log.txt"));
+    }
+
+    /// Starts the walkthrough once the first design window is up. Call on the UI thread after the
+    /// launch has opened its windows.
+    public static void Start(string directory, DocumentController documents)
+    {
+        Walkthrough walkthrough;
+        try
+        {
+            walkthrough = new Walkthrough(directory, documents);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ErrorLog.Write("The walkthrough couldn't create its folder", e);
+            Application.Current.Shutdown(1);
+            return;
+        }
+        walkthrough._dispatcher.InvokeAsync(walkthrough.RunAsync, DispatcherPriority.Background);
+    }
+
+    EditorModel Model => _window!.ViewModel.Model;
+    UndoManager Undo => Model.UndoManager;
+    CanvasView? EditorCanvas => _window?.CanvasContent.Content as CanvasView;
+
+    // MARK: - The sequence
+
+    async Task RunAsync()
+    {
+        s_watchdog = new Timer(_ => GiveUp(), null, Deadline, Timeout.InfiniteTimeSpan);
+        _guard = new DialogGuard(_dispatcher, text => _log.Fail("unexpected dialog", text));
+        try
+        {
+            _log.Step($"Wheelhouse {typeof(App).Assembly.GetName().Version} walkthrough, theme {App.Options.Theme?.ToString() ?? "system"}, " +
+                      $"work area {SystemParameters.WorkArea.Width}×{SystemParameters.WorkArea.Height}, output {_out}");
+            await Step("design window", WaitForWindowAsync, timeoutSeconds: 90);
+            if (_window is null) return;
+
+            await Step("01 empty", EmptyWindowAsync);
+            await Step("02 demo content", DemoContentAsync);
+            await Step("03-04 text", TextScreenshotsAsync);
+            await Step("05 quick background removal", QuickBackgroundRemovalAsync, timeoutSeconds: 180);
+            await Step("06 Cut-out Studio", CutoutStudioAsync, timeoutSeconds: 180);
+            await Step("07 layers", LayersAsync);
+            await Step("08 text panel", TextPanelAsync);
+            await Step("09 export", ExportWindowAsync);
+
+            await Step("canvas setup", PrepareCanvasAsync);
+            if (EditorCanvas is not null)
+            {
+                await Step("click", ClickSelectsAsync);
+                await Step("drag", DragMovesAsync);
+                await Step("resize", HandleResizesAsync);
+                await Step("rotate", RotateKnobAsync);
+                await Step("marquee", MarqueeSelectsAsync);
+                await Step("ctrl-drag", ControlDragDuplicatesAsync);
+                await Step("nudge", KeyboardNudgeAsync);
+                await Step("text editing", TextEditingAsync);
+                await Step("copy and paste", CopyPasteAsync);
+            }
+            await Step("Cut-out Studio session", CutoutSessionAsync, timeoutSeconds: 300);
+            await Step("save and reload", SaveAndReloadAsync);
+            await Step("SVG export", SvgExportAsync);
+            await Step("export files", ExportFilesAsync);
+            await Step("10 settings", SettingsWindowAsync);
+            await Step("11 dark theme", DarkThemeAsync);
+        }
+        catch (Exception e)
+        {
+            _log.Fail("walkthrough", e);
+        }
+        finally
+        {
+            Finish();
+        }
+    }
+
+    async Task WaitForWindowAsync()
+    {
+        for (int i = 0; i < 600 && _documents.Windows.FirstOrDefault() is not { IsLoaded: true }; i++) await Task.Delay(100);
+        _window = _documents.Windows.FirstOrDefault();
+        _log.Check("design window opens", _window is { IsLoaded: true }, () => _window is null ? "no window" : "window never loaded");
+        if (_window is null) return;
+        await Pause(1.5);
+    }
+
+    async Task EmptyWindowAsync()
+    {
+        var window = _window!;
+        var area = SystemParameters.WorkArea;
+        double width = Math.Min(1440, area.Width), height = Math.Min(900, area.Height);
+        window.WindowState = WindowState.Normal;
+        window.Width = width;
+        window.Height = height;
+        window.Left = Math.Clamp(area.Left + 60, area.Left, Math.Max(area.Left, area.Right - width));
+        window.Top = Math.Clamp(area.Top + 60, area.Top, Math.Max(area.Top, area.Bottom - height));
+        window.Activate();
+        await Pause(0.8);
+        await Snapshot(window, "01-empty.png");
+    }
+
+    async Task DemoContentAsync()
+    {
+        var model = Model;
+        var library = _documents.Library;
+        for (int i = 0; i < 50 && (library.Items.Count == 0 || library.IsLoading); i++) await Task.Delay(200);
+        var stacked = library.Items.FirstOrDefault(item =>
+            string.Equals(Path.GetFileName(item.File.Path), StackedLogoFile, StringComparison.OrdinalIgnoreCase));
+        _log.Check("logo library lists the demo logo", stacked is not null,
+                   () => $"{StackedLogoFile} not among {library.Items.Count} files in {library.Folder}");
+        if (stacked is not null) model.PlaceLogo(stacked.File, new PointD(540, 300));
+        var presets = TextPreset.BrandCombos;
+        model.AddText(presets[Math.Min(1, presets.Count - 1)], new PointD(540, 620), edit: false);
+        model.AddShape(ShapeKind.Star, new PointD(880, 880));
+        var photo = Path.Combine(library.Folder, PhotoFile);
+        _log.Check("logo folder has the demo photo", File.Exists(photo), () => $"{photo} is missing");
+        if (File.Exists(photo)) model.ImportFiles([photo], new PointD(260, 860));
+        await Pause(0.8);
+        if (model.Design.Elements.FirstOrDefault() is { } logo)
+        {
+            model.Selection = new HashSet<Guid> { logo.Id };
+            model.Update(logo.Id, "Rotate", e => e.Rotation = -4);
+        }
+        _log.Step($"demo design: {string.Join(", ", model.Design.Elements.Select(e => $"{e.Kind} “{e.Name}”"))}");
+        await Pause(0.8);
+        await Snapshot(_window, "02-logo-selected.png");
+    }
+
+    async Task TextScreenshotsAsync()
+    {
+        var model = Model;
+        if (TextElement() is not { } text)
+        {
+            _log.Fail("text screenshots", "the demo design has no text");
+            return;
+        }
+        model.Selection = new HashSet<Guid> { text.Id };
+        await Pause(0.8);
+        await Snapshot(_window, "03-text-inspector.png");
+        model.BeginTextEditing(text.Id);
+        await Pause(0.8);
+        await Snapshot(_window, "04-text-editing.png");
+        model.EndTextEditing(commit: true);
+        await Pause(0.3);
+    }
+
+    async Task QuickBackgroundRemovalAsync()
+    {
+        var model = Model;
+        if (ImageElement() is not { } image)
+        {
+            _log.Fail("quick background removal", "the demo design has no photo");
+            return;
+        }
+        model.Selection = new HashSet<Guid> { image.Id };
+        var removal = model.RemoveBackgroundQuicklyAsync(image.Id);
+        await Pause(0.4); // shows the busy state while it works
+        bool finished = await Within(removal, TimeSpan.FromSeconds(150));
+        _log.Check("quick background removal finishes", finished, () => "still working after 150 s");
+        _log.Check("quick background removal sets a mask", MaskOf(image.Id) is not null,
+                   () => $"no mask (toast: {model.Toast ?? "none"})");
+        await Pause(0.6);
+        await Snapshot(_window, "05-image-cutout.png");
+    }
+
+    async Task CutoutStudioAsync()
+    {
+        var model = Model;
+        if (ImageElement() is not { } image)
+        {
+            _log.Fail("Cut-out Studio", "the demo design has no photo");
+            return;
+        }
+        model.CutoutElementId = image.Id;
+        var studio = await WaitForWindow<CutoutStudioWindow>(TimeSpan.FromSeconds(15));
+        _log.Check("Cut-out Studio opens", studio is not null, () => "no Cut-out Studio window after 15 s");
+        try
+        {
+            if (studio is null) return;
+            bool idle = await Within(studio.Session.WhenIdleAsync(), TimeSpan.FromSeconds(120));
+            if (!idle) _log.Step("Cut-out Studio still working after 120 s; taking the screenshot anyway");
+            await Pause(1.2);
+            await Snapshot(studio, "06-cutout-studio.png");
+        }
+        finally
+        {
+            model.CutoutElementId = null;
+            await CloseWindow<CutoutStudioWindow>("Cut-out Studio");
+        }
+    }
+
+    async Task LayersAsync()
+    {
+        var model = Model;
+        model.SidebarTab = SidebarTab.Layers;
+        model.Selection = model.Design.Elements.Select(e => e.Id).ToHashSet();
+        await Pause(0.8);
+        await Snapshot(_window, "07-layers-multi.png");
+    }
+
+    async Task TextPanelAsync()
+    {
+        var model = Model;
+        model.SidebarTab = SidebarTab.Text;
+        model.DeselectAll();
+        await Pause(0.8);
+        await Snapshot(_window, "08-text-panel-canvas-inspector.png");
+    }
+
+    async Task ExportWindowAsync()
+    {
+        var model = Model;
+        model.IsExportSheetPresented = true;
+        var export = await WaitForWindow<ExportWindow>(TimeSpan.FromSeconds(15));
+        _log.Check("Export window opens", export is not null, () => "no Export window after 15 s");
+        try
+        {
+            if (export is null) return;
+            await Pause(1.2);
+            await Snapshot(export, "09-export.png");
+        }
+        finally
+        {
+            model.IsExportSheetPresented = false;
+            await CloseWindow<ExportWindow>("Export");
+        }
+    }
+
+    // MARK: - Canvas interaction checks
+
+    async Task PrepareCanvasAsync()
+    {
+        var canvas = EditorCanvas;
+        _log.Check("canvas found", canvas is not null, () => $"the window's canvas area holds {_window?.CanvasContent.Content?.GetType().Name ?? "nothing"}");
+        if (canvas is null) return;
+        var model = Model;
+        _snappingBefore = model.SnappingEnabled;
+        model.SnappingEnabled = false;
+        _window!.Activate();
+        canvas.Controller.ZoomToFit();
+        canvas.FocusCanvas();
+        await Pause(0.5);
+        var viewport = canvas.Controller.Viewport;
+        _log.Step($"canvas {viewport.ViewSize.Width:0}×{viewport.ViewSize.Height:0} at {viewport.Zoom * 100:0.#}%");
+    }
+
+    /// Puts the canvas back to a known state before each check.
+    void ResetCanvas()
+    {
+        var model = Model;
+        EditorCanvas?.Controller.CancelDrag();
+        model.EndTextEditing(commit: true);
+        model.CutoutElementId = null;
+        model.IsExportSheetPresented = false;
+    }
+
+    async Task ClickSelectsAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star)
+        {
+            _log.Fail("star exists", "the demo design has no shape");
+            return;
+        }
+        var model = Model;
+        model.DeselectAll();
+        Click(star.Center);
+        _log.Check("click selects", model.Selection.Count == 1 && model.Selection.Contains(star.Id), () => Describe(model.Selection));
+        await Pause(0.3);
+    }
+
+    async Task DragMovesAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        model.Selection = new HashSet<Guid> { star.Id };
+        Drag(star.Center, new PointD(star.Center.X - 120, star.Center.Y - 60));
+        var moved = E(star.Id);
+        _log.Check("drag moves", moved is not null && Math.Abs(moved.Frame.MinX - (star.Frame.MinX - 120)) < 0.5 &&
+                                 Math.Abs(moved.Frame.MinY - (star.Frame.MinY - 60)) < 0.5,
+                   () => $"{moved?.Frame} vs {star.Frame}");
+        _log.Check("undo name", Undo.UndoActionName == "Move", () => $"“{Undo.UndoActionName}”");
+        model.Undo();
+        _log.Check("undo restores move", E(star.Id)?.Frame == star.Frame, () => $"{E(star.Id)?.Frame}");
+        model.Redo();
+        _log.Check("redo reapplies", moved is not null && E(star.Id)?.Frame == moved.Frame, () => $"{E(star.Id)?.Frame}");
+        model.Undo();
+        await Pause(0.3);
+    }
+
+    async Task HandleResizesAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        model.Selection = new HashSet<Guid> { star.Id };
+        var corner = EditorCanvas!.Controller.HandlePoint(Handle.BottomRight) ?? new PointD(star.Frame.MaxX, star.Frame.MaxY);
+        Drag(corner, new PointD(corner.X + 60, corner.Y + 30));
+        var resized = E(star.Id);
+        _log.Check("handle resizes", resized is not null && Math.Abs(resized.Frame.Width - (star.Frame.Width + 60)) < 0.5 &&
+                                     resized.Frame.Origin == star.Frame.Origin,
+                   () => $"{resized?.Frame} from {star.Frame}");
+        _log.Check("resize undo name", Undo.UndoActionName == "Resize", () => $"“{Undo.UndoActionName}”");
+        model.Undo();
+        await Pause(0.3);
+    }
+
+    async Task RotateKnobAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        var controller = EditorCanvas!.Controller;
+        model.Selection = new HashSet<Guid> { star.Id };
+        var knob = controller.RotateKnobPoint ??
+                   new PointD(star.Frame.MidX, star.Frame.MinY - HandleMetrics.Mouse.RotateDistance / controller.Viewport.Zoom);
+        // Straight out to the right of the centre is 90°; kept inside the view so the canvas doesn't scroll.
+        var target = InsideView(controller.DesignToView(new PointD(star.Frame.MaxX + 200, star.Frame.MidY)));
+        DragView(controller.DesignToView(knob), target);
+        var rotated = E(star.Id);
+        _log.Check("rotate handle rotates", rotated is not null && Math.Abs(rotated.Rotation - 90) < 1, () => $"rotation {rotated?.Rotation}");
+        model.Undo();
+        await Pause(0.3);
+    }
+
+    async Task MarqueeSelectsAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        var controller = EditorCanvas!.Controller;
+        model.DeselectAll();
+        // From the empty pasteboard beyond the artboard's bottom-right corner.
+        var start = InsideView(controller.DesignToView(new PointD(model.Design.Size.Width + 40, model.Design.Size.Height + 40)));
+        if (controller.ElementAt(controller.ViewToDesign(start)) is { } blocker)
+        {
+            _log.Step($"marquee start point is on “{blocker.Name}”");
+        }
+        DragView(start, controller.DesignToView(star.Center));
+        _log.Check("marquee selects", model.Selection.Contains(star.Id), () => $"{model.Selection.Count} selected, not the star");
+        await Pause(0.3);
+    }
+
+    async Task ControlDragDuplicatesAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        model.DeselectAll();
+        int count = model.Design.Elements.Count;
+        Drag(star.Center, new PointD(star.Center.X - 150, star.Center.Y - 150), CanvasModifiers.Control);
+        var copy = model.SingleSelection;
+        _log.Check("ctrl-drag duplicates", model.Design.Elements.Count == count + 1 && copy is not null && copy.Id != star.Id,
+                   () => $"{model.Design.Elements.Count} elements (was {count}), selection {Describe(model.Selection)}");
+        _log.Check("ctrl-drag leaves the original", E(star.Id)?.Frame == star.Frame, () => $"{E(star.Id)?.Frame} vs {star.Frame}");
+        _log.Check("ctrl-drag moves the copy", copy is not null && Math.Abs(copy.Frame.MinX - (star.Frame.MinX - 150)) < 0.5 &&
+                                               Math.Abs(copy.Frame.MinY - (star.Frame.MinY - 150)) < 0.5,
+                   () => $"{copy?.Frame}");
+        _log.Check("ctrl-drag undo name", Undo.UndoActionName == "Duplicate", () => $"“{Undo.UndoActionName}”");
+        model.Undo();
+        _log.Check("undo duplicate", model.Design.Elements.Count == count, () => $"{model.Design.Elements.Count} elements");
+        await Pause(0.3);
+    }
+
+    async Task KeyboardNudgeAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        model.Selection = new HashSet<Guid> { star.Id };
+        EditorCanvas!.FocusCanvas();
+        bool handled = EditorCanvas.Controller.KeyDown(CanvasKey.Right, CanvasModifiers.Shift);
+        _log.Check("shift-arrow nudges 10", handled && Math.Abs((E(star.Id)?.Frame.MinX ?? double.NaN) - star.Frame.MinX - 10) < 0.01,
+                   () => $"handled {handled}, x {E(star.Id)?.Frame.MinX} from {star.Frame.MinX}");
+        model.Undo();
+        await Pause(0.3);
+    }
+
+    async Task TextEditingAsync()
+    {
+        ResetCanvas();
+        var model = Model;
+        var canvas = EditorCanvas!;
+        if (TextElement() is not { } text || text.Content is not TextContent original)
+        {
+            _log.Fail("double-click edits text", "the demo design has no text");
+            return;
+        }
+        var point = HitPoint(text);
+        Click(point);
+        Click(point, clicks: 2);
+        await Pause(0.6); // the text box loads and takes focus
+        var editor = canvas.ActiveTextEditor;
+        _log.Check("double-click edits text", model.EditingTextId == text.Id && editor is not null,
+                   () => $"editing {model.EditingTextId?.ToString() ?? "nothing"}, text box {(editor is null ? "missing" : "shown")}");
+        if (editor is not null)
+        {
+            for (int i = 0; i < 30 && !editor.IsLoaded; i++) await Task.Delay(100);
+            editor.Focus();
+            editor.SelectAll();
+            TypeInto(editor, TypedText);
+            await Pause(0.3);
+            if (editor.Text != TypedText)
+            {
+                _log.Step($"typed text didn't arrive (“{editor.Text}”); replacing the text box's selection instead");
+                editor.SelectAll();
+                editor.SelectedText = TypedText;
+                await Pause(0.2);
+            }
+        }
+        bool stillEditing = model.EditingTextId == text.Id;
+        model.EndTextEditing(commit: true);
+        await Pause(0.3);
+        var edited = (E(text.Id)?.Content as TextContent)?.Text;
+        _log.Check("typing updates text", edited == TypedText,
+                   () => $"“{edited ?? "nil"}” (editing {(stillEditing ? "was still on" : "had already ended")} after typing)");
+        _log.Check("text edit undo name", Undo.UndoActionName == "Edit Text", () => $"“{Undo.UndoActionName}”");
+        model.Undo();
+        _log.Check("undo text edit", (E(text.Id)?.Content as TextContent)?.Text == original.Text,
+                   () => (E(text.Id)?.Content as TextContent)?.Text ?? "nil");
+        await Pause(0.3);
+    }
+
+    async Task CopyPasteAsync()
+    {
+        ResetCanvas();
+        if (Star() is not { } star) return;
+        var model = Model;
+        int count = model.Design.Elements.Count;
+        var contents = ElementClipboard.Copy([star], model.Design, model.Preferences);
+        _log.Check("copy makes clipboard contents", contents is not null, () => "nothing to copy");
+        if (contents is null) return;
+        // Through the real Windows clipboard; a private pasteboard if another app is holding it.
+        IPasteboard? board = WindowsClipboard.Copy(contents) ? WindowsClipboard.Current() : null;
+        if (board is not { HasElements: true })
+        {
+            _log.Step("Windows clipboard unavailable; pasting from a private pasteboard");
+            board = new PrivatePasteboard(contents);
+        }
+        bool pasted = ElementClipboard.Paste(model, board);
+        _log.Check("paste adds element", pasted && model.Design.Elements.Count == count + 1,
+                   () => $"pasted {pasted}, {model.Design.Elements.Count} elements (was {count})");
+        _log.Check("pasted is selected", model.Selection.Count == 1 && !model.Selection.Contains(star.Id), () => Describe(model.Selection));
+        model.Undo();
+        _log.Check("undo paste", model.Design.Elements.Count == count, () => $"{model.Design.Elements.Count} elements");
+        await Pause(0.3);
+    }
+
+    // MARK: - Cut-out Studio, files
+
+    async Task CutoutSessionAsync()
+    {
+        ResetCanvas();
+        var model = Model;
+        if (ImageElement() is not { } image)
+        {
+            _log.Fail("studio opens existing cut-out", "the demo design has no photo");
+            return;
+        }
+        using var session = new CutoutSession(model, image.Id);
+        _log.Check("studio opens existing cut-out", session.Mode == CutoutMode.Current, () => $"mode {session.Mode}");
+        if (session.IsSubjectDetectionAvailable)
+        {
+            session.Mode = CutoutMode.Subject;
+            await Within(session.WhenIdleAsync(), TimeSpan.FromSeconds(120));
+            _log.Check("studio finds subject", session.Analysis is { IsEmpty: false }, () => session.Message ?? "no analysis");
+        }
+        else
+        {
+            _log.Fail("studio finds subject", $"subject detection unavailable (no model at {BackgroundRemover.ResolvedModelPath})");
+        }
+
+        double keptBefore = session.KeptFraction;
+        session.Brush = CutoutBrush.Erase;
+        double midY = session.WorkingHeight / 2.0;
+        session.Paint(new PointD(0, midY), new PointD(session.WorkingWidth, midY), 60);
+        session.FinishStroke();
+        _log.Check("erase brush removes pixels", session.KeptFraction < keptBefore, () => $"{session.KeptFraction} vs {keptBefore}");
+
+        session.Mode = CutoutMode.ColorKey;
+        await Within(session.WhenIdleAsync(), TimeSpan.FromSeconds(60));
+        _log.Check("colour key keeps subject", session.KeptFraction is > 0.05 and < 0.95, () => $"{session.KeptFraction}");
+
+        var oldMask = MaskOf(image.Id);
+        var apply = session.ApplyAsync();
+        bool applied = await Within(apply, TimeSpan.FromSeconds(120)) && apply.Result;
+        var newMask = MaskOf(image.Id);
+        _log.Check("apply sets new mask", applied && newMask is not null && newMask != oldMask, () => $"applied {applied}, mask {newMask}");
+        _log.Check("cut-out undo name", Undo.UndoActionName == CutoutSession.ApplyActionName, () => $"“{Undo.UndoActionName}”");
+        model.Undo();
+        _log.Check("undo cut-out", MaskOf(image.Id) == oldMask, () => $"{MaskOf(image.Id)}");
+    }
+
+    Task SaveAndReloadAsync()
+    {
+        var model = Model;
+        var document = _window!.ViewModel.Document;
+        var temp = Path.Combine(Path.GetTempPath(), $"Wheelhouse walkthrough {Guid.NewGuid():N}{DesignDocument.FileExtension}");
+        try
+        {
+            AtomicFile.Write(temp, document.DataForSaving());
+            var reopened = DesignDocument.Open(temp, model.Services);
+            var reloaded = reopened.Model.Design;
+            _log.Check("save/reload round trip", reloaded.Elements.Equals(model.Design.Elements) && reloaded.Size == model.Design.Size,
+                       () => $"{reloaded.Elements.Count} elements {reloaded.Size} vs {model.Design.Elements.Count} {model.Design.Size}");
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Only a temporary file.
+            }
+        }
+        return Task.CompletedTask;
+    }
+
+    Task SvgExportAsync()
+    {
+        var svg = SvgExporter.ExportData(Model.Design);
+        var imported = SvgImporter.ImportSvg(svg);
+        _log.Check("SVG export re-imports", imported.Elements.Count >= 1, () => $"{imported.Elements.Count} elements");
+        return Task.CompletedTask;
+    }
+
+    /// design.svg, design.png and design.wheelhouse, for looking at.
+    Task ExportFilesAsync()
+    {
+        var design = Model.Design;
+        File.WriteAllBytes(Path.Combine(_out, "design.svg"), SvgExporter.ExportData(design));
+        using (var image = Renderer.MakeImage(design, scale: 1))
+        using (var png = image?.Encode(SKEncodedImageFormat.Png, 100))
+        {
+            _log.Check("design renders to PNG", png is not null, () => "Renderer.MakeImage returned nothing");
+            if (png is not null) File.WriteAllBytes(Path.Combine(_out, "design.png"), png.ToArray());
+        }
+        File.WriteAllBytes(Path.Combine(_out, "design.wheelhouse"), design.Encode());
+        return Task.CompletedTask;
+    }
+
+    async Task SettingsWindowAsync()
+    {
+        _documents.ShowSettings();
+        var settings = await WaitForWindow<SettingsWindow>(TimeSpan.FromSeconds(15));
+        _log.Check("Settings window opens", settings is not null, () => "no Settings window after 15 s");
+        if (settings is null) return;
+        await Pause(1);
+        await Snapshot(settings, "10-settings.png");
+        settings.Close();
+        await Pause(0.3);
+    }
+
+    async Task DarkThemeAsync()
+    {
+        if (App.Options.Theme != ThemeOverride.Dark)
+        {
+            _log.Step("dark theme screenshot skipped (start with --theme dark for it)");
+            return;
+        }
+        Model.SidebarTab = SidebarTab.Brand;
+        Model.DeselectAll();
+        await Pause(0.8);
+        await Snapshot(_window, "11-dark-theme.png");
+    }
+
+    // MARK: - Finishing
+
+    /// Writes the last line, closes every window without asking to save and exits.
+    void Finish()
+    {
+        int code;
+        try
+        {
+            if (_snappingBefore is { } snapping && _window is not null) Model.SnappingEnabled = snapping;
+            ResetIfOpen();
+            _guard?.Sweep();
+        }
+        catch (Exception e)
+        {
+            _log.Fail("clean-up", e);
+        }
+        finally
+        {
+            _guard?.Dispose();
+            _log.Done(_window is null ? 0 : Model.Design.Elements.Count);
+            code = _log.Failures == 0 ? 0 : 1;
+            s_watchdog?.Dispose();
+            // If something keeps the app from closing, end the process anyway.
+            s_exitBackstop = new Timer(_ => ExitNow(code), null, TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
+        }
+
+        var app = Application.Current;
+        Environment.ExitCode = code;
+        app.Exit += (_, e) => e.ApplicationExitCode = code;
+        foreach (var window in app.Windows.OfType<Window>().Where(w => w is not EditorWindow).ToList())
+        {
+            TryClose(window.Close);
+        }
+        foreach (var window in _documents.Windows.ToList())
+        {
+            TryClose(window.CloseDiscardingChanges);
+        }
+        // Closing the last design window shuts the app down; this covers the case where none were open.
+        if (_documents.Windows.Count == 0) TryClose(() => app.Shutdown(code));
+
+        static void TryClose(Action close)
+        {
+            try
+            {
+                close();
+            }
+            catch (Exception e)
+            {
+                // The log is complete by now; the backstop timer still ends the process.
+                ErrorLog.Write("Closing a window after the walkthrough", e);
+            }
+        }
+    }
+
+    void ResetIfOpen()
+    {
+        if (_window is null) return;
+        EditorCanvas?.Controller.CancelDrag();
+        Model.EndTextEditing(commit: true);
+    }
+
+    /// The watchdog fired: the walkthrough is stuck somewhere. Logs it and ends the process.
+    void GiveUp()
+    {
+        _log.Fail("walkthrough", $"didn't finish within {Deadline.TotalMinutes:0} minutes");
+        _log.Done(_elementCount);
+        ExitNow(1);
+    }
+
+    static void ExitNow(int code)
+    {
+        // Environment.Exit can wait on a stuck UI thread; a hard kill follows if it does.
+        var killer = new Thread(() =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(10));
+            Process.GetCurrentProcess().Kill();
+        }) { IsBackground = true };
+        killer.Start();
+        Environment.Exit(code);
+    }
+
+    // MARK: - Steps, pauses and checks
+
+    /// Runs one part of the walkthrough; an exception or a timeout is logged and the walkthrough goes on.
+    async Task Step(string name, Func<Task> body, int timeoutSeconds = 60)
+    {
+        if (_log.IsDone) return;
+        _log.Step(name);
+        _guard?.Sweep();
+        Task task;
+        try
+        {
+            task = body();
+        }
+        catch (Exception e)
+        {
+            _log.Fail(name, e);
+            return;
+        }
+        if (!await Within(task, TimeSpan.FromSeconds(timeoutSeconds)))
+        {
+            _log.Fail(name, $"timed out after {timeoutSeconds} s");
+            return;
+        }
+        try
+        {
+            await task;
+        }
+        catch (Exception e)
+        {
+            _log.Fail(name, e);
+        }
+        if (_window is not null) _elementCount = Model.Design.Elements.Count;
+    }
+
+    /// Waits for <paramref name="task"/> for at most <paramref name="timeout"/>. True if it finished.
+    static async Task<bool> Within(Task task, TimeSpan timeout)
+    {
+        if (task.IsCompleted) return true;
+        using var cancel = new CancellationTokenSource();
+        var finished = await Task.WhenAny(task, Task.Delay(timeout, cancel.Token));
+        cancel.Cancel();
+        return finished == task;
+    }
+
+    /// Waits a while, then until WPF has finished layout and rendering.
+    async Task Pause(double seconds)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        await Settle();
+    }
+
+    async Task Settle() =>
+        await Within(_dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task, TimeSpan.FromSeconds(5));
+
+    async Task Snapshot(Window? window, string name)
+    {
+        if (window is not { IsVisible: true })
+        {
+            _log.Fail($"screenshot {name}", "the window isn't open");
+            return;
+        }
+        bool wasTopmost = window.Topmost;
+        try
+        {
+            // In front of anything else on the desktop while it's captured.
+            window.Topmost = true;
+            await Pause(0.35);
+            var (width, height) = WindowCapture.Save(window, Path.Combine(_out, name));
+            _log.Step($"screenshot {name} {width}×{height} ({WindowCapture.LastMethod})");
+        }
+        catch (Exception e)
+        {
+            _log.Fail($"screenshot {name}", e);
+        }
+        finally
+        {
+            if (window.IsVisible) window.Topmost = wasTopmost;
+        }
+    }
+
+    async Task<T?> WaitForWindow<T>(TimeSpan timeout) where T : Window
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (Application.Current.Windows.OfType<T>().FirstOrDefault(w => w.IsLoaded && w.IsVisible) is { } window) return window;
+            await Task.Delay(100);
+        }
+        return null;
+    }
+
+    /// Waits for a dialog the model was told to dismiss to close; closes it directly if it doesn't.
+    async Task CloseWindow<T>(string title) where T : Window
+    {
+        for (int i = 0; i < 100 && Application.Current.Windows.OfType<T>().Any(); i++) await Task.Delay(100);
+        var stuck = Application.Current.Windows.OfType<T>().ToList();
+        _log.Check($"{title} window closes", stuck.Count == 0, () => "still open after 10 s; closing it directly");
+        foreach (var window in stuck) window.Close();
+        await Pause(0.5);
+    }
+
+    // MARK: - Canvas input
+
+    /// Presses and releases at a design point, as the canvas does for a mouse click.
+    void Click(PointD design, CanvasModifiers modifiers = CanvasModifiers.None, int clicks = 1)
+    {
+        var controller = EditorCanvas!.Controller;
+        var view = controller.DesignToView(design);
+        controller.PointerDown(view, modifiers, clicks, PointerKind.Mouse);
+        controller.PointerUp(view, modifiers, PointerKind.Mouse);
+    }
+
+    void Drag(PointD from, PointD to, CanvasModifiers modifiers = CanvasModifiers.None)
+    {
+        var controller = EditorCanvas!.Controller;
+        DragView(controller.DesignToView(from), controller.DesignToView(to), modifiers);
+    }
+
+    /// Presses at <paramref name="from"/>, moves to <paramref name="to"/> in 12 steps and releases
+    /// (view coordinates, like the mouse).
+    void DragView(PointD from, PointD to, CanvasModifiers modifiers = CanvasModifiers.None)
+    {
+        var controller = EditorCanvas!.Controller;
+        controller.PointerDown(from, modifiers, 1, PointerKind.Mouse);
+        for (int i = 1; i <= 12; i++)
+        {
+            double t = i / 12.0;
+            controller.PointerMove(new PointD(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t), modifiers, PointerKind.Mouse);
+        }
+        controller.PointerUp(to, modifiers, PointerKind.Mouse);
+    }
+
+    /// A view point moved inside the canvas (so dragging there doesn't scroll it).
+    PointD InsideView(PointD view)
+    {
+        var size = EditorCanvas!.Controller.Viewport.ViewSize;
+        return new PointD(Math.Clamp(view.X, 4, Math.Max(4, size.Width - 4)), Math.Clamp(view.Y, 4, Math.Max(4, size.Height - 4)));
+    }
+
+    /// A point on <paramref name="element"/> that hits it (not something on top of it): its centre if possible.
+    PointD HitPoint(Element element)
+    {
+        var controller = EditorCanvas!.Controller;
+        if (controller.ElementAt(element.Center)?.Id == element.Id) return element.Center;
+        var frame = element.Frame;
+        foreach (double fy in new[] { 0.5, 0.3, 0.7 })
+        {
+            foreach (double fx in new[] { 0.5, 0.65, 0.35, 0.8, 0.2, 0.9, 0.1 })
+            {
+                var point = new PointD(frame.MinX + frame.Width * fx, frame.MinY + frame.Height * fy);
+                if (controller.ElementAt(point)?.Id == element.Id) return point;
+            }
+        }
+        _log.Step($"“{element.Name}” is covered by “{controller.ElementAt(element.Center)?.Name}”");
+        return element.Center;
+    }
+
+    /// Sends text to the text box the way typing does (text input events), falling back silently.
+    static void TypeInto(TextBox box, string text)
+    {
+        try
+        {
+            TextCompositionManager.StartComposition(new TextComposition(InputManager.Current, box, text));
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            // The caller checks the result and sets the text directly.
+        }
+    }
+
+    // MARK: - Lookups
+
+    Element? E(Guid id) => Model.Design.FindElement(id);
+    Element? Star() => Model.Design.Elements.FirstOrDefault(e => e.Kind == ElementKind.Shape);
+    Element? TextElement() => Model.Design.Elements.FirstOrDefault(e => e.Kind == ElementKind.Text);
+    Element? ImageElement() => Model.Design.Elements.FirstOrDefault(e => e.Kind == ElementKind.Image);
+    Guid? MaskOf(Guid id) => (E(id)?.Content as ImageContent)?.MaskAssetId;
+
+    string Describe(IReadOnlySet<Guid> selection) =>
+        selection.Count == 0 ? "nothing selected"
+            : string.Join(", ", selection.Select(id => E(id) is { } e ? $"“{e.Name}”" : id.ToString()));
+
+    /// Copied elements kept in memory, for when the Windows clipboard can't be used.
+    sealed class PrivatePasteboard(ElementClipboard.Contents contents) : IPasteboard
+    {
+        public byte[]? ElementsData() => contents.Elements;
+        public IReadOnlyList<string> FilePaths() => [];
+        public byte[]? SvgData() => contents.Svg;
+        public byte[]? ImageData() => contents.Png;
+        public string? Text() => contents.Text;
+        public bool HasElements => true;
+        public bool HasFiles => false;
+        public bool HasSvg => contents.Svg is not null;
+        public bool HasImage => contents.Png is not null;
+        public bool HasText => contents.Text is not null;
+    }
+}

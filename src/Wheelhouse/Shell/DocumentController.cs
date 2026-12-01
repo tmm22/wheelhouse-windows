@@ -48,7 +48,8 @@ public sealed class DocumentController
     /// Offers to recover work from a crash, then opens what the command line asked for (or a new design).
     public void Start(LaunchOptions options)
     {
-        RecoverAutosaves();
+        // The automated walkthrough can't answer the recovery question, so it starts afresh.
+        if (options.SnapshotDirectory is null) RecoverAutosaves();
         foreach (var path in options.Files) Open(path);
         if (options.NewDesign || _windows.Count == 0) NewDocument();
         _autosaveTimer.Start();

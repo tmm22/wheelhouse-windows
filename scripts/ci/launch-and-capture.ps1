@@ -50,16 +50,22 @@ foreach ($theme in 'light', 'dark') {
 
 if (-not $Walkthrough) { return }
 
-# Automated walkthrough (drives the real app, writes log.txt and screenshots into the folder).
+# Automated walkthrough (drives the real app, writes log.txt and screenshots into the folder, then
+# exits with 0, or 1 when a check failed).
 $shots = Join-Path $OutDir 'walkthrough'
 New-Item -ItemType Directory -Force $shots | Out-Null
-$p = Start-Process -FilePath $exePath -ArgumentList @('--snapshot-dir', $shots) -PassThru
+$p = Start-Process -FilePath $exePath -ArgumentList @('--snapshot-dir', "`"$shots`"") -PassThru
+$null = $p.Handle # keeps the exit code readable once the process has ended
 if (-not $p.WaitForExit(600000)) { & $capture -Path (Join-Path $OutDir 'walkthrough-timeout.png'); Stop-Process -Id $p.Id -Force; throw 'Walkthrough timed out.' }
+$exitCode = $p.ExitCode
+Write-Host "Walkthrough exited with code $exitCode."
+Get-ChildItem $shots -File | Format-Table Name, Length
 $log = Join-Path $shots 'log.txt'
 if (Test-Path $log) {
     Get-Content $log
     if (Select-String -Path $log -Pattern '^FAIL' -Quiet) { throw 'Walkthrough reported failures (see log above).' }
     if (-not (Select-String -Path $log -Pattern '^DONE' -Quiet)) { Show-CrashDetails; throw 'Walkthrough did not finish.' }
+    if ($exitCode -is [int] -and $exitCode -ne 0) { Show-CrashDetails; throw "Walkthrough exited with code $exitCode." }
 } else {
     Show-CrashDetails
     throw 'The walkthrough wrote no log.txt.'

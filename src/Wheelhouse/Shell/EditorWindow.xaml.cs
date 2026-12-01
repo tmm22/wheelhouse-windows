@@ -246,6 +246,14 @@ public partial class EditorWindow : Window
         }
     }
 
+    /// Closes without asking about unsaved changes, which are discarded (the automated walkthrough's clean-up).
+    internal void CloseDiscardingChanges()
+    {
+        _closeConfirmed = true;
+        ViewModel.Document.DiscardAutosave();
+        Close();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
