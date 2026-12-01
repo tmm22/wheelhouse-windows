@@ -1,0 +1,340 @@
+<Window x:Class="Wheelhouse.Shell.EditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:shell="clr-namespace:Wheelhouse.Shell"
+        xmlns:controls="clr-namespace:Wheelhouse.Controls"
+        xmlns:editor="clr-namespace:Wheelhouse.Editor;assembly=Wheelhouse.Editor"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=shell:EditorWindowViewModel}"
+        Title="{Binding WindowTitle}"
+        Width="1380" Height="880" MinWidth="960" MinHeight="600"
+        Icon="/Assets/Wheelhouse.ico"
+        AllowDrop="True">
+    <!--
+        One design window: menu bar, toolbar, sidebar | canvas | inspector, and a status bar.
+        Every action is a command (Shell/EditorCommands.cs) handled in Shell/EditorCommandHandler.cs,
+        so it is reachable from the menus (Alt), the keyboard and Narrator alike.
+    -->
+    <Window.InputBindings>
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Brand}" Gesture="Ctrl+1" />
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Elements}" Gesture="Ctrl+2" />
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Text}" Gesture="Ctrl+3" />
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Layers}" Gesture="Ctrl+4" />
+        <KeyBinding Command="ApplicationCommands.Redo" Gesture="Ctrl+Shift+Z" />
+    </Window.InputBindings>
+
+    <DockPanel>
+        <Menu DockPanel.Dock="Top" AutomationProperties.Name="Menu bar">
+            <MenuItem Header="_File">
+                <MenuItem Header="_New Design" Command="ApplicationCommands.New" />
+                <MenuItem Header="New Design from SVG or _Image…" Command="shell:EditorCommands.NewFromFile" />
+                <MenuItem Header="_Open…" Command="ApplicationCommands.Open" />
+                <MenuItem x:Name="OpenRecentMenu" Header="Open _Recent" />
+                <Separator />
+                <MenuItem Header="_Close" Command="shell:EditorCommands.CloseWindow" />
+                <MenuItem Header="_Save" Command="ApplicationCommands.Save" />
+                <MenuItem Header="Save _As…" Command="shell:EditorCommands.SaveAs" />
+                <MenuItem Header="Re_vert to Saved" Command="shell:EditorCommands.RevertToSaved" />
+                <MenuItem Header="_Browse Versions…" Command="shell:EditorCommands.BrowseVersions" />
+                <Separator />
+                <MenuItem Header="Add Image or SV_G…" Command="shell:EditorCommands.Import" />
+                <MenuItem Header="_Export…" Command="shell:EditorCommands.Export" />
+                <MenuItem Header="Save Selection to _Logo Library…" Command="shell:EditorCommands.SaveSelectionToLogoLibrary" />
+                <Separator />
+                <MenuItem Header="Page Set_up…" Command="shell:EditorCommands.PageSetup" />
+                <MenuItem Header="_Print…" Command="ApplicationCommands.Print" />
+                <Separator />
+                <MenuItem Header="Se_ttings…" Command="shell:EditorCommands.Settings" />
+                <MenuItem Header="E_xit" Command="shell:EditorCommands.Exit" />
+            </MenuItem>
+
+            <MenuItem Header="_Edit">
+                <MenuItem Header="{Binding Undo.UndoMenuItemTitle}" HeaderStringFormat="_{0}" Command="ApplicationCommands.Undo" />
+                <MenuItem Header="{Binding Undo.RedoMenuItemTitle}" HeaderStringFormat="_{0}" Command="ApplicationCommands.Redo" />
+                <Separator />
+                <MenuItem Header="Cu_t" Command="ApplicationCommands.Cut" />
+                <MenuItem Header="_Copy" Command="ApplicationCommands.Copy" />
+                <MenuItem Header="Copy as P_NG" Command="shell:EditorCommands.CopyAsPng" />
+                <MenuItem Header="_Paste" Command="ApplicationCommands.Paste" />
+                <MenuItem Header="_Duplicate" Command="shell:EditorCommands.Duplicate" />
+                <MenuItem Header="De_lete" Command="ApplicationCommands.Delete" />
+                <MenuItem Header="Select _All" Command="ApplicationCommands.SelectAll" />
+                <MenuItem Header="Dese_lect All" Command="shell:EditorCommands.DeselectAll" />
+                <Separator />
+                <MenuItem Header="Edit Te_xt" Command="shell:EditorCommands.EditText" InputGestureText="Enter" />
+            </MenuItem>
+
+            <MenuItem Header="_Insert">
+                <MenuItem Header="_Heading" Command="shell:EditorCommands.InsertHeading" />
+                <MenuItem Header="_Subheading" Command="shell:EditorCommands.InsertSubheading" />
+                <MenuItem Header="_Body Text" Command="shell:EditorCommands.InsertBody" />
+                <Separator />
+                <MenuItem x:Name="InsertShapeMenu" Header="S_hape" />
+                <MenuItem x:Name="InsertLogoMenu" Header="_Logo" />
+                <MenuItem Header="_Image or SVG…" Command="shell:EditorCommands.Import" />
+            </MenuItem>
+
+            <MenuItem Header="_Arrange">
+                <MenuItem Header="Bring to _Front" Command="shell:EditorCommands.BringToFront" />
+                <MenuItem Header="Bring _Forward" Command="shell:EditorCommands.BringForward" />
+                <MenuItem Header="Send _Backward" Command="shell:EditorCommands.SendBackward" />
+                <MenuItem Header="Send to Bac_k" Command="shell:EditorCommands.SendToBack" />
+                <Separator />
+                <MenuItem Header="_Align">
+                    <MenuItem Header="_Left" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Left}" />
+                    <MenuItem Header="_Centre" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.CenterX}" />
+                    <MenuItem Header="_Right" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Right}" />
+                    <Separator />
+                    <MenuItem Header="_Top" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Top}" />
+                    <MenuItem Header="_Middle" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.CenterY}" />
+                    <MenuItem Header="_Bottom" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Bottom}" />
+                </MenuItem>
+                <MenuItem Header="_Distribute">
+                    <MenuItem Header="_Horizontally" Command="shell:EditorCommands.DistributeHorizontally" />
+                    <MenuItem Header="_Vertically" Command="shell:EditorCommands.DistributeVertically" />
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="Flip _Horizontally" Command="shell:EditorCommands.FlipHorizontal" />
+                <MenuItem Header="Flip _Vertically" Command="shell:EditorCommands.FlipVertical" />
+                <MenuItem Header="Rotate 90° _Left" Command="shell:EditorCommands.RotateLeft" />
+                <MenuItem Header="Rotate 90° _Right" Command="shell:EditorCommands.RotateRight" />
+                <Separator />
+                <MenuItem Header="{Binding LockTitle}" HeaderStringFormat="_{0}" Command="shell:EditorCommands.ToggleLock" />
+            </MenuItem>
+
+            <MenuItem Header="I_mage">
+                <MenuItem Header="_Remove Background" Command="shell:EditorCommands.RemoveBackground" />
+                <MenuItem Header="_Cut-out Studio…" Command="shell:EditorCommands.CutoutStudio" />
+                <MenuItem Header="Restore _Original Background" Command="shell:EditorCommands.RestoreOriginalBackground" />
+                <Separator />
+                <MenuItem Header="Re_place Image…" Command="shell:EditorCommands.ReplaceImage" />
+            </MenuItem>
+
+            <MenuItem Header="_View">
+                <MenuItem Header="Zoom _In" Command="shell:EditorCommands.ZoomIn" />
+                <MenuItem Header="Zoom _Out" Command="shell:EditorCommands.ZoomOut" />
+                <MenuItem Header="_Actual Size" Command="shell:EditorCommands.ActualSize" />
+                <MenuItem Header="Zoom to _Fit" Command="shell:EditorCommands.ZoomToFit" />
+                <Separator />
+                <MenuItem Header="_Snap to Guides" Command="shell:EditorCommands.ToggleSnapping"
+                          IsCheckable="False" IsChecked="{Binding Model.SnappingEnabled, Mode=OneWay}" />
+                <Separator />
+                <MenuItem Header="_Brand" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Brand}"
+                          InputGestureText="Ctrl+1"
+                          IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Brand}}" />
+                <MenuItem Header="S_hapes" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Elements}"
+                          InputGestureText="Ctrl+2"
+                          IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Elements}}" />
+                <MenuItem Header="_Text" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Text}"
+                          InputGestureText="Ctrl+3"
+                          IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Text}}" />
+                <MenuItem Header="_Layers" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Layers}"
+                          InputGestureText="Ctrl+4"
+                          IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Layers}}" />
+                <Separator />
+                <MenuItem Header="Show Si_debar" Command="shell:EditorCommands.ToggleSidebar" IsChecked="{Binding IsSidebarVisible, Mode=OneWay}" />
+                <MenuItem Header="Show I_nspector" Command="shell:EditorCommands.ToggleInspector" IsChecked="{Binding IsInspectorVisible, Mode=OneWay}" />
+                <MenuItem Header="F_ull Screen" Command="shell:EditorCommands.ToggleFullScreen" />
+            </MenuItem>
+
+            <MenuItem x:Name="WindowMenu" Header="_Window">
+                <MenuItem Header="Mi_nimize" Command="shell:EditorCommands.Minimize" />
+                <MenuItem Header="_Maximize" Command="shell:EditorCommands.Maximize" />
+                <Separator />
+                <MenuItem Header="Show _Logo Folder" Command="shell:EditorCommands.ShowLogoFolder" />
+            </MenuItem>
+
+            <MenuItem Header="_Help">
+                <MenuItem Header="Wheelhouse _Tips" Command="shell:EditorCommands.ShowTips" />
+                <MenuItem Header="_About Wheelhouse" Command="shell:EditorCommands.About" />
+            </MenuItem>
+        </Menu>
+
+        <ToolBarTray DockPanel.Dock="Top" IsLocked="True">
+            <ToolBar AutomationProperties.Name="Toolbar" KeyboardNavigation.TabNavigation="Continue">
+                <Button Command="shell:EditorCommands.ToggleSidebar" ToolTip="Show or hide the sidebar (Ctrl+Alt+S)"
+                        AutomationProperties.Name="Sidebar" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Sidebar}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Sidebar" />
+                    </StackPanel>
+                </Button>
+                <Separator />
+                <Button Command="shell:EditorCommands.InsertHeading" ToolTip="Add a text box (Ctrl+Alt+T)"
+                        AutomationProperties.Name="Text" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Text}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Text" />
+                    </StackPanel>
+                </Button>
+                <Button controls:DropDown.OpensMenu="True" ToolTip="Add a shape"
+                        AutomationProperties.Name="Shape" MinWidth="64" MinHeight="52">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="ShapeDropDown" />
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Shape}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Shape ▾" />
+                    </StackPanel>
+                </Button>
+                <Button Command="shell:EditorCommands.Import" ToolTip="Add an image or SVG from a file (Ctrl+Shift+I)"
+                        AutomationProperties.Name="Image" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Image}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Image" />
+                    </StackPanel>
+                </Button>
+                <Button controls:DropDown.OpensMenu="True" ToolTip="Place a Wheelie Mods logo"
+                        AutomationProperties.Name="Logo" MinWidth="64" MinHeight="52">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="LogoDropDown" />
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Logo}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Logo ▾" />
+                    </StackPanel>
+                </Button>
+                <Separator />
+                <Button Command="shell:EditorCommands.RemoveBackground" ToolTip="Remove the background of the selected image (on this PC) (Ctrl+Shift+B)"
+                        AutomationProperties.Name="Remove Background" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.RemoveBackground}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Remove Background" />
+                    </StackPanel>
+                </Button>
+                <Button controls:DropDown.OpensMenu="True" ToolTip="Layer order and alignment"
+                        AutomationProperties.Name="Arrange" MinWidth="64" MinHeight="52">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Bring to Front" Command="shell:EditorCommands.BringToFront" />
+                            <MenuItem Header="Bring Forward" Command="shell:EditorCommands.BringForward" />
+                            <MenuItem Header="Send Backward" Command="shell:EditorCommands.SendBackward" />
+                            <MenuItem Header="Send to Back" Command="shell:EditorCommands.SendToBack" />
+                            <Separator />
+                            <MenuItem Header="Align Left" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Left}" />
+                            <MenuItem Header="Align Centre" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.CenterX}" />
+                            <MenuItem Header="Align Right" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Right}" />
+                            <MenuItem Header="Align Top" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Top}" />
+                            <MenuItem Header="Align Middle" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.CenterY}" />
+                            <MenuItem Header="Align Bottom" Command="shell:EditorCommands.Align" CommandParameter="{x:Static editor:AlignEdge.Bottom}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Arrange}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Arrange ▾" />
+                    </StackPanel>
+                </Button>
+                <Separator />
+                <Button controls:DropDown.OpensMenu="True" ToolTip="Zoom"
+                        AutomationProperties.Name="{Binding ZoomTitle, StringFormat='Zoom, {0}'}" MinWidth="64" MinHeight="52">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Zoom to Fit" Command="shell:EditorCommands.ZoomToFit" />
+                            <MenuItem Header="Zoom In" Command="shell:EditorCommands.ZoomIn" />
+                            <MenuItem Header="Zoom Out" Command="shell:EditorCommands.ZoomOut" />
+                            <Separator />
+                            <MenuItem Header="25%" Command="shell:EditorCommands.ZoomTo" CommandParameter="0.25" />
+                            <MenuItem Header="50%" Command="shell:EditorCommands.ZoomTo" CommandParameter="0.5" />
+                            <MenuItem Header="100%" Command="shell:EditorCommands.ZoomTo" CommandParameter="1" />
+                            <MenuItem Header="200%" Command="shell:EditorCommands.ZoomTo" CommandParameter="2" />
+                            <MenuItem Header="400%" Command="shell:EditorCommands.ZoomTo" CommandParameter="4" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Zoom}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="{Binding ZoomTitle}" />
+                    </StackPanel>
+                </Button>
+                <Button Command="shell:EditorCommands.Export" ToolTip="Export as PNG, JPEG, PDF or SVG (Ctrl+E)"
+                        AutomationProperties.Name="Export" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Export}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Export" />
+                    </StackPanel>
+                </Button>
+                <ToggleButton Command="shell:EditorCommands.ToggleSnapping" IsChecked="{Binding Model.SnappingEnabled, Mode=OneWay}"
+                              ToolTip="Snap to edges and centres (Ctrl+;)" AutomationProperties.Name="Snapping" MinWidth="64" MinHeight="52">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Snapping}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Snapping" />
+                    </StackPanel>
+                </ToggleButton>
+                <Separator />
+                <Button Command="shell:EditorCommands.ToggleInspector" ToolTip="Show or hide the inspector (Ctrl+Alt+I)"
+                        AutomationProperties.Name="Inspector" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Inspector}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Inspector" />
+                    </StackPanel>
+                </Button>
+            </ToolBar>
+        </ToolBarTray>
+
+        <StatusBar DockPanel.Dock="Bottom" AutomationProperties.Name="Status">
+            <StatusBarItem>
+                <TextBlock Text="{Binding CanvasSizeText}" AutomationProperties.Name="{Binding CanvasSizeText, StringFormat='Canvas size {0}'}" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock Text="{Binding SelectionText}" />
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <TextBlock Text="{Binding ZoomTitle}" AutomationProperties.Name="{Binding ZoomTitle, StringFormat='Zoom {0}'}" />
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="300" MinWidth="280" MaxWidth="400" />
+                <ColumnDefinition x:Name="SidebarSplitterColumn" Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="360" />
+                <ColumnDefinition x:Name="InspectorSplitterColumn" Width="Auto" />
+                <ColumnDefinition x:Name="InspectorColumn" Width="320" MinWidth="290" MaxWidth="380" />
+            </Grid.ColumnDefinitions>
+
+            <ContentControl x:Name="SidebarHost" Grid.Column="0" Focusable="False" IsTabStop="False"
+                            Visibility="{Binding IsSidebarVisible, Converter={StaticResource BoolToVisibility}}" />
+            <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="6" ResizeBehavior="PreviousAndNext"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="Resize the sidebar"
+                          Visibility="{Binding IsSidebarVisible, Converter={StaticResource BoolToVisibility}}" />
+
+            <Grid Grid.Column="2">
+                <Border x:Name="CanvasHost" Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}">
+                    <Border.InputBindings>
+                        <!-- Canvas-level keys, as on the Mac: they act on the design only while the canvas has focus. -->
+                        <KeyBinding Command="ApplicationCommands.Delete" Key="Back" />
+                        <KeyBinding Command="ApplicationCommands.Delete" Key="Delete" />
+                        <KeyBinding Command="shell:EditorCommands.EditText" Key="Return" />
+                        <KeyBinding Command="shell:EditorCommands.DeselectAll" Key="Escape" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Key="Left" CommandParameter="{x:Static shell:EditorWindow.NudgeLeft}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Key="Right" CommandParameter="{x:Static shell:EditorWindow.NudgeRight}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Key="Up" CommandParameter="{x:Static shell:EditorWindow.NudgeUp}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Key="Down" CommandParameter="{x:Static shell:EditorWindow.NudgeDown}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Modifiers="Shift" Key="Left" CommandParameter="{x:Static shell:EditorWindow.NudgeLeft}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Modifiers="Shift" Key="Right" CommandParameter="{x:Static shell:EditorWindow.NudgeRight}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Modifiers="Shift" Key="Up" CommandParameter="{x:Static shell:EditorWindow.NudgeUp}" />
+                        <KeyBinding Command="shell:EditorCommands.Nudge" Modifiers="Shift" Key="Down" CommandParameter="{x:Static shell:EditorWindow.NudgeDown}" />
+                    </Border.InputBindings>
+                    <ContentControl x:Name="CanvasContent" Focusable="False" IsTabStop="False" />
+                </Border>
+
+                <Border x:Name="ToastBanner" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                        Padding="16,8" CornerRadius="18" IsHitTestVisible="False"
+                        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+                        Visibility="{Binding Model.Toast, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding Model.Toast}" FontSize="14" FontWeight="SemiBold"
+                               controls:LiveRegion.AnnouncesChanges="True" AutomationProperties.Name="{Binding Model.Toast}" />
+                </Border>
+            </Grid>
+
+            <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" Width="6" ResizeBehavior="PreviousAndNext"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="Resize the inspector"
+                          Visibility="{Binding IsInspectorVisible, Converter={StaticResource BoolToVisibility}}" />
+            <ContentControl x:Name="InspectorHost" Grid.Column="4" Focusable="False" IsTabStop="False"
+                            Visibility="{Binding IsInspectorVisible, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+    </DockPanel>
+</Window>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Wheelhouse.Editor.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Wheelhouse.Editor\Wheelhouse.Editor.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Reference files written by the Mac version (shared with the Core tests). -->
+    <None Include="..\Wheelhouse.Core.Tests\Fixtures\mac\everything.wheelhouse" Link="Fixtures\everything.wheelhouse" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Wheelhouse.Core.Tests\Fixtures\mac\test-logo.svg" Link="Fixtures\test-logo.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

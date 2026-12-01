@@ -1,0 +1,269 @@
+using System.Globalization;
+using System.IO;
+using System.Media;
+using System.Windows;
+using System.Windows.Input;
+using Wheelhouse.Core;
+using Wheelhouse.Editor;
+
+namespace Wheelhouse.Shell;
+
+/// What each command does in one editor window, and when it is available (the Mac version's
+/// action methods and validateMenuItem in EditorWindowController). The window adds
+/// <see cref="CreateBindings"/> to its CommandBindings.
+public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewModel viewModel, DocumentController controller)
+{
+    DesignDocument Document => viewModel.Document;
+    EditorModel Model => viewModel.Model;
+    Preferences Preferences => Model.Preferences;
+
+    bool HasSelection => Model.HasSelection;
+    bool HasUnlockedSelection => Model.SelectedElements.Any(e => !e.IsLocked);
+    Element? SingleImage => Model.SingleSelection is { Kind: ElementKind.Image } e ? e : null;
+
+    public IEnumerable<CommandBinding> CreateBindings()
+    {
+        var bindings = new List<CommandBinding>();
+        void On(ICommand command, Action<object?> execute, Func<object?, bool>? canExecute = null) =>
+            bindings.Add(new CommandBinding(command,
+                (_, e) => { execute(e.Parameter); e.Handled = true; },
+                (_, e) => { e.CanExecute = canExecute?.Invoke(e.Parameter) ?? true; e.Handled = true; }));
+        void Do(ICommand command, Action execute, Func<bool>? canExecute = null) =>
+            On(command, _ => execute(), canExecute is null ? null : _ => canExecute());
+
+        // File
+        Do(ApplicationCommands.New, () => controller.NewDocument());
+        Do(EditorCommands.NewFromFile, () => controller.NewDesignFromFile(window));
+        Do(ApplicationCommands.Open, () => controller.OpenWithDialog(window));
+        On(EditorCommands.OpenRecent, p => { if (p is string path) controller.Open(path); }, p => p is string);
+        Do(EditorCommands.ClearRecent, Preferences.ClearRecentDocuments, () => Preferences.RecentDocuments.Count > 0);
+        Do(EditorCommands.CloseWindow, window.Close);
+        Do(ApplicationCommands.Save, () => Save());
+        Do(EditorCommands.SaveAs, () => SaveAs());
+        Do(EditorCommands.RevertToSaved, RevertToSaved, () => !Document.IsUntitled && Document.IsDirty);
+        Do(EditorCommands.BrowseVersions, () => new VersionsWindow(Document, controller) { Owner = window }.ShowDialog(), () => !Document.IsUntitled);
+        Do(EditorCommands.Import, Import);
+        Do(EditorCommands.Export, () =>
+        {
+            Model.EndTextEditing(commit: true);
+            Model.IsExportSheetPresented = true;
+        });
+        Do(EditorCommands.SaveSelectionToLogoLibrary, SaveSelectionToLogoLibrary, () => HasSelection);
+        Do(EditorCommands.PageSetup, () => DesignPrinter.PageSetup(window, Document, viewModel.PrintSetup));
+        Do(ApplicationCommands.Print, () => DesignPrinter.Print(window, Document, viewModel.PrintSetup));
+        Do(EditorCommands.Settings, controller.ShowSettings);
+        Do(EditorCommands.Exit, controller.Exit);
+
+        // Edit
+        Do(ApplicationCommands.Undo, Model.Undo, () => Model.UndoManager.CanUndo);
+        Do(ApplicationCommands.Redo, Model.Redo, () => Model.UndoManager.CanRedo);
+        Do(ApplicationCommands.Cut, () =>
+        {
+            if (CopySelection()) Model.DeleteSelection();
+        }, () => HasSelection);
+        Do(ApplicationCommands.Copy, () =>
+        {
+            if (CopySelection()) Model.ShowToast(Model.Selection.Count == 1 ? "Copied" : $"Copied {Model.Selection.Count} items");
+        }, () => HasSelection);
+        Do(ApplicationCommands.Paste, Paste, WindowsClipboard.CanPaste);
+        Do(EditorCommands.CopyAsPng, CopyAsPng, () => HasSelection);
+        Do(EditorCommands.Duplicate, () => Model.DuplicateSelection(), () => HasSelection);
+        Do(ApplicationCommands.Delete, Model.DeleteSelection, () => HasSelection);
+        Do(ApplicationCommands.SelectAll, Model.SelectAll, () => Model.Design.Elements.Count > 0);
+        Do(EditorCommands.DeselectAll, Model.DeselectAll, () => HasSelection);
+        Do(EditorCommands.EditText, () =>
+        {
+            if (Model.SingleSelection is { Kind: ElementKind.Text } text) Model.BeginTextEditing(text.Id);
+            Model.CanvasCommands.FocusCanvas?.Invoke();
+        }, () => Model.SingleSelection is { Kind: ElementKind.Text });
+
+        // Insert
+        Do(EditorCommands.InsertHeading, () => Model.AddText(TextPreset.All[0]));
+        Do(EditorCommands.InsertSubheading, () => Model.AddText(TextPreset.All[1]));
+        Do(EditorCommands.InsertBody, () => Model.AddText(TextPreset.All[2]));
+        On(EditorCommands.InsertShape, p => { if (p is ShapeKind kind) Model.AddShape(kind); }, p => p is ShapeKind);
+        On(EditorCommands.PlaceLogo, p => { if (p is LogoFile logo) Model.PlaceLogo(logo); }, p => p is LogoFile);
+
+        // Arrange
+        Do(EditorCommands.BringToFront, () => Model.Arrange(ArrangeOrder.Front), () => HasSelection);
+        Do(EditorCommands.BringForward, () => Model.Arrange(ArrangeOrder.Forward), () => HasSelection);
+        Do(EditorCommands.SendBackward, () => Model.Arrange(ArrangeOrder.Backward), () => HasSelection);
+        Do(EditorCommands.SendToBack, () => Model.Arrange(ArrangeOrder.Back), () => HasSelection);
+        On(EditorCommands.Align, p => { if (p is AlignEdge edge) Model.Align(edge); }, p => p is AlignEdge && HasUnlockedSelection);
+        Do(EditorCommands.DistributeHorizontally, () => Model.Distribute(horizontally: true), () => Model.Selection.Count >= 3);
+        Do(EditorCommands.DistributeVertically, () => Model.Distribute(horizontally: false), () => Model.Selection.Count >= 3);
+        Do(EditorCommands.FlipHorizontal, () => Model.Flip(horizontal: true), () => HasUnlockedSelection);
+        Do(EditorCommands.FlipVertical, () => Model.Flip(horizontal: false), () => HasUnlockedSelection);
+        Do(EditorCommands.RotateLeft, () => Model.RotateSelection(-90), () => HasUnlockedSelection);
+        Do(EditorCommands.RotateRight, () => Model.RotateSelection(90), () => HasUnlockedSelection);
+        Do(EditorCommands.ToggleLock, Model.ToggleLock, () => HasSelection);
+        On(EditorCommands.Nudge, p =>
+        {
+            if (p is not Nudge nudge) return;
+            double step = nudge.Large || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+            Model.Nudge(nudge.Dx * step, nudge.Dy * step);
+        }, p => p is Nudge && HasUnlockedSelection);
+
+        // Image
+        Do(EditorCommands.RemoveBackground, () =>
+        {
+            if (SingleImage is { } image) _ = Model.RemoveBackgroundQuicklyAsync(image.Id);
+        }, () => SingleImage is { } image && !Model.BusyElementIds.Contains(image.Id));
+        Do(EditorCommands.CutoutStudio, () => Model.CutoutElementId = SingleImage?.Id, () => SingleImage is not null);
+        Do(EditorCommands.RestoreOriginalBackground, () =>
+        {
+            if (SingleImage is { } image) Model.RestoreOriginalImage(image.Id);
+        }, () => SingleImage?.Content is ImageContent { MaskAssetId: not null });
+        Do(EditorCommands.ReplaceImage, ReplaceImage, () => SingleImage is not null);
+
+        // View
+        Do(EditorCommands.ZoomIn, () => Model.CanvasCommands.ZoomIn?.Invoke());
+        Do(EditorCommands.ZoomOut, () => Model.CanvasCommands.ZoomOut?.Invoke());
+        Do(EditorCommands.ActualSize, () => Model.CanvasCommands.ZoomTo?.Invoke(1));
+        Do(EditorCommands.ZoomToFit, () => Model.CanvasCommands.ZoomToFit?.Invoke());
+        On(EditorCommands.ZoomTo, p =>
+        {
+            if (ZoomLevel(p) is { } level) Model.CanvasCommands.ZoomTo?.Invoke(level);
+        }, p => ZoomLevel(p) is not null);
+        Do(EditorCommands.ToggleSnapping, () =>
+        {
+            Model.SnappingEnabled = !Model.SnappingEnabled;
+            Model.ShowToast(Model.SnappingEnabled ? "Snapping on" : "Snapping off");
+        });
+        On(EditorCommands.ShowSidebarTab, p =>
+        {
+            if (p is not SidebarTab tab) return;
+            Model.SidebarTab = tab;
+            viewModel.IsSidebarVisible = true;
+        }, p => p is SidebarTab);
+        Do(EditorCommands.ToggleSidebar, () => viewModel.IsSidebarVisible = !viewModel.IsSidebarVisible);
+        Do(EditorCommands.ToggleInspector, () => viewModel.IsInspectorVisible = !viewModel.IsInspectorVisible);
+        Do(EditorCommands.ToggleFullScreen, window.ToggleFullScreen);
+
+        // Window and Help
+        Do(EditorCommands.Minimize, () => window.WindowState = WindowState.Minimized);
+        Do(EditorCommands.Maximize, () => window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
+        On(EditorCommands.ActivateWindow, p => (p as Window)?.Activate(), p => p is Window);
+        Do(EditorCommands.ShowLogoFolder, () => controller.RevealLogoFolder(window));
+        Do(EditorCommands.ChooseLogoFolder, () => controller.ChooseLogoFolder(window));
+        Do(EditorCommands.ReloadLogos, () => _ = viewModel.Library.Reload());
+        Do(EditorCommands.ShowTips, ShowTips);
+        Do(EditorCommands.About, ShowAbout);
+        return bindings;
+    }
+
+    static double? ZoomLevel(object? parameter) => parameter switch
+    {
+        double d => d,
+        string s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => d,
+        _ => null,
+    };
+
+    // MARK: - Saving
+
+    /// Saves (asking where for a new design). Returns false if cancelled or it failed.
+    public bool Save() => Document.IsUntitled ? SaveAs() : Write(() => Document.Save());
+
+    public bool SaveAs()
+    {
+        Model.EndTextEditing(commit: true);
+        if (FileDialogs.SaveDesign(window, Document) is not { } path) return false;
+        return Write(() => Document.SaveAs(path));
+    }
+
+    bool Write(Action save)
+    {
+        try
+        {
+            save();
+            if (Document.FilePath is { } path) controller.NoteRecent(path);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(window, error.Message, $"“{Document.DisplayName}” couldn't be saved", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    void RevertToSaved()
+    {
+        int choice = PromptDialog.Ask(window, "Revert to Saved", $"Revert “{Document.DisplayName}” to the last saved version?",
+                                      "Changes made since then will be lost.", ["Revert", "Cancel"]);
+        if (choice != 0) return;
+        try
+        {
+            Document.Revert();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DesignFormatException)
+        {
+            MessageBox.Show(window, error.Message, "The saved version couldn't be opened", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // MARK: - Files
+
+    void Import()
+    {
+        var paths = FileDialogs.ChooseImages(window);
+        if (paths.Count > 0) Model.ImportFiles(paths);
+    }
+
+    void ReplaceImage()
+    {
+        if (SingleImage is not { } image) return;
+        if (FileDialogs.ChooseImages(window, "Replace Image", multiple: false) is [var path]) Model.ReplaceImage(image.Id, path);
+    }
+
+    /// Saves the selection as an SVG straight into the logo folder.
+    void SaveSelectionToLogoLibrary()
+    {
+        if (FileDialogs.SaveLogo(window, Preferences.LogoFolder, Model.SuggestedLogoFileName) is not { } path) return;
+        if (Model.SaveSelectionToLogoLibrary(path)) _ = viewModel.Library.Reload();
+    }
+
+    // MARK: - Clipboard
+
+    bool CopySelection()
+    {
+        if (ElementClipboard.Copy(Model.SelectedElements, Model.Design, Preferences) is not { } contents) return false;
+        if (WindowsClipboard.Copy(contents)) return true;
+        Model.ShowToast("The clipboard is in use by another app — try again");
+        return false;
+    }
+
+    void Paste()
+    {
+        if (WindowsClipboard.Current() is not { } board || !ElementClipboard.Paste(Model, board)) SystemSounds.Beep.Play();
+    }
+
+    void CopyAsPng()
+    {
+        if (ElementClipboard.RenderPng(Model.SelectedElements, Model.Design) is not { } png)
+        {
+            Model.ShowToast("The selection couldn't be drawn as a PNG");
+            return;
+        }
+        if (WindowsClipboard.CopyPng(png)) Model.ShowToast("Copied as PNG");
+    }
+
+    // MARK: - Help
+
+    void ShowTips() => MessageBox.Show(window,
+        "• Click a logo, shape or text style in the sidebar to add it, or drag it onto the canvas.\n" +
+        "• Double-click text to edit it in place. Esc or Ctrl+Enter finishes.\n" +
+        "• Arrow keys nudge (Shift = 10 px). Tab steps through elements.\n" +
+        "• Shift-drag keeps proportions or constrains movement. Alt-drag duplicates. Hold Ctrl to drag without snapping.\n" +
+        "• Remove Background works entirely on this PC. Double-click a photo to refine the cut-out.\n" +
+        "• Files saved into your logo folder appear in the Brand panel automatically.\n" +
+        "• Every action is in the menus: press Alt to reach them from the keyboard.",
+        "Wheelhouse tips", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    void ShowAbout()
+    {
+        var version = typeof(EditorCommandHandler).Assembly.GetName().Version?.ToString(3) ?? "1.0";
+        MessageBox.Show(window,
+            $"Wheelhouse {version}\n\nA design studio for Wheelie Mods graphics: social posts, product labels, stickers, flyers and engraving plates.\n\nEverything runs on this PC. No image, font or logo is ever uploaded.",
+            "About Wheelhouse", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+}
