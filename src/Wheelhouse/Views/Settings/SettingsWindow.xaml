@@ -1,11 +1,78 @@
-<!-- PLACEHOLDER: built in the next phase -->
 <Window x:Class="Wheelhouse.Views.Settings.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Wheelhouse Settings" Width="560" Height="420" ResizeMode="NoResize"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:Wheelhouse.Views.Settings"
+        xmlns:cutout="clr-namespace:Wheelhouse.Views.Cutout"
+        xmlns:controls="clr-namespace:Wheelhouse.Controls"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=local:SettingsWindow}"
+        Title="Wheelhouse Settings" Width="600" SizeToContent="Height" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen" Icon="/Assets/Wheelhouse.ico">
-    <StackPanel Margin="24">
-        <TextBlock FontSize="16" FontWeight="SemiBold" Text="Logo library" />
-        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding LogoFolder}" />
+    <!-- The Mac's Settings window: logo library, defaults and privacy. Every change applies straight away. -->
+    <Window.Resources>
+        <cutout:FlagVisibilityConverter x:Key="FlagVisible" />
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,20,0,8" />
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="MinWidth" Value="110" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="24,8,24,24">
+        <!-- Logo library -->
+        <TextBlock Style="{StaticResource SectionHeader}" Text="Logo library" />
+        <TextBlock Text="Folder" Margin="0,0,0,4" />
+        <TextBox Text="{Binding Preferences.LogoFolder, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="40"
+                 VerticalContentAlignment="Center" AutomationProperties.Name="Logo folder" />
+        <DockPanel Margin="0,8,0,0" Visibility="{Binding Library.FolderMissing, Converter={StaticResource FlagVisible}}">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource MenuGlyph}" VerticalAlignment="Top" Margin="0,1,8,0"
+                       Foreground="{DynamicResource SystemFillColorCautionBrush}" Text="{x:Static cutout:StudioGlyphs.Warning}" />
+            <TextBlock x:Name="FolderMissingText" TextWrapping="Wrap" FontWeight="SemiBold"
+                       Text="This folder can't be found. Choose another folder, or reconnect the drive it's on." />
+        </DockPanel>
+        <TextBlock x:Name="LogoCount" Margin="0,8,0,0" Opacity="0.75"
+                   Visibility="{Binding Library.FolderMissing, Converter={StaticResource FlagVisible}, ConverterParameter=!}" />
+        <WrapPanel Margin="0,12,0,0">
+            <Button Content="_Choose…" Click="ChooseFolder" ToolTip="Choose the folder that holds your logo files (SVG or PNG)" />
+            <Button x:Name="UseDefaultButton" Content="Use _Default" Click="UseDefaultFolder" />
+            <Button Click="ShowFolder" AutomationProperties.Name="Show in File Explorer">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource MenuGlyph}" Text="{x:Static controls:Glyphs.Folder}" Margin="0,0,8,0" />
+                    <AccessText Text="Show in File _Explorer" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <!-- Defaults -->
+        <TextBlock Style="{StaticResource SectionHeader}" Text="Defaults" />
+        <CheckBox Content="SVG export: convert text to _outlines" IsChecked="{Binding Preferences.SvgTextAsOutlines}" />
+        <CheckBox x:Name="SnappingBox" Content="_Snap to edges and centres" Margin="0,4,0,0"
+                  IsChecked="{Binding Preferences.SnappingEnabled, Mode=OneWay}" Click="SnappingClicked" />
+
+        <!-- Privacy -->
+        <TextBlock Style="{StaticResource SectionHeader}" Text="Privacy" />
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource MenuGlyph}" VerticalAlignment="Top" Margin="0,1,8,0"
+                       Text="{x:Static controls:Glyphs.Lock}" />
+            <TextBlock TextWrapping="Wrap" Text="Background removal, fonts and logo files never leave this PC." />
+        </DockPanel>
+        <DockPanel x:Name="ModelMissingNote" Margin="0,8,0,0" Visibility="Collapsed">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource MenuGlyph}" VerticalAlignment="Top" Margin="0,1,8,0"
+                       Foreground="{DynamicResource SystemFillColorCautionBrush}" Text="{x:Static cutout:StudioGlyphs.Warning}" />
+            <TextBlock x:Name="ModelMissingText" TextWrapping="Wrap" />
+        </DockPanel>
+
+        <Button Content="Close" IsCancel="True" HorizontalAlignment="Right" Margin="0,24,0,0" Click="CloseClicked" />
     </StackPanel>
 </Window>

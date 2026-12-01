@@ -17,6 +17,7 @@ public sealed class Preferences : ObservableObject
         public const string RecentFonts = "RecentFontFamilies";
         public const string LastExportFormat = "LastExportFormat";
         public const string LastExportScale = "LastExportScale";
+        public const string LastExportFolder = "LastExportFolder";
         public const string RecentDocuments = "RecentDocuments";
     }
 
@@ -106,6 +107,18 @@ public sealed class Preferences : ObservableObject
         {
             if (value == LastExportScale) return;
             Set(Key.LastExportScale, JsonValue.Create(value));
+            OnPropertyChanged();
+        }
+    }
+
+    /// Folder the last export was saved in (the Mac's save panel remembers this by itself), or null.
+    public string? LastExportFolder
+    {
+        get => GetString(Key.LastExportFolder);
+        set
+        {
+            if (value == LastExportFolder) return;
+            Set(Key.LastExportFolder, value is null ? null : JsonValue.Create(value));
             OnPropertyChanged();
         }
     }
