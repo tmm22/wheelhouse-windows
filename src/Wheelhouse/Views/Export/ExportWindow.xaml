@@ -1,12 +1,166 @@
-<!-- PLACEHOLDER: built in the next phase -->
 <Window x:Class="Wheelhouse.Views.Export.ExportWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Export" Width="680" SizeToContent="Height" ResizeMode="NoResize"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+        xmlns:cutout="clr-namespace:Wheelhouse.Views.Cutout"
+        xmlns:controls="clr-namespace:Wheelhouse.Controls"
+        xmlns:editor="clr-namespace:Wheelhouse.Editor;assembly=Wheelhouse.Editor"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=editor:ExportViewModel}"
+        Title="Export" Width="760" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/Wheelhouse.ico">
+    <!-- The Mac's export sheet: preview on the left, format and options on the right. -->
+    <Window.Resources>
+        <cutout:ChoiceConverter x:Key="Choice" />
+        <cutout:FlagVisibilityConverter x:Key="FlagVisible" />
+        <cutout:ScaleConverter x:Key="Scale" />
+        <sys:Boolean x:Key="True">True</sys:Boolean>
+        <sys:Boolean x:Key="False">False</sys:Boolean>
+
+        <Style x:Key="Segment" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Opacity" Value="0.75" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+        <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Margin" Value="0,0,16,0" />
+        </Style>
+
+        <!-- Transparency checkerboard: 8-pixel white and light grey squares. -->
+        <DrawingBrush x:Key="Checkerboard" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute" Stretch="None">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="White" Geometry="M0,0 H16 V16 H0 Z" />
+                    <GeometryDrawing Brush="#DBDBDB" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z" />
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+    </Window.Resources>
+
     <StackPanel Margin="24">
-        <TextBlock FontSize="20" FontWeight="SemiBold" Text="Export" />
-        <TextBlock Margin="0,8,0,24" Opacity="0.6" Text="PNG, JPEG, PDF or SVG" />
-        <Button Content="Cancel" IsCancel="True" MinWidth="110" MinHeight="40" HorizontalAlignment="Right" Click="Cancel" />
+        <TextBlock Text="Export" FontSize="20" FontWeight="SemiBold" />
+
+        <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Width="240" Height="240" VerticalAlignment="Top" CornerRadius="8" BorderThickness="1" ClipToBounds="True"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{StaticResource Checkerboard}">
+                <Image x:Name="PreviewImage" Stretch="Uniform" Margin="1" AutomationProperties.Name="Export preview"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+            </Border>
+
+            <StackPanel Grid.Column="2">
+                <UniformGrid Rows="1" AutomationProperties.Name="Format">
+                    <RadioButton GroupName="Format" Style="{StaticResource Segment}" Content="PNG" AutomationProperties.Name="PNG"
+                                 IsChecked="{Binding Format, Converter={StaticResource Choice}, ConverterParameter={x:Static editor:ExportFormat.Png}}" />
+                    <RadioButton GroupName="Format" Style="{StaticResource Segment}" Content="JPEG" AutomationProperties.Name="JPEG"
+                                 IsChecked="{Binding Format, Converter={StaticResource Choice}, ConverterParameter={x:Static editor:ExportFormat.Jpeg}}" />
+                    <RadioButton GroupName="Format" Style="{StaticResource Segment}" Content="PDF" AutomationProperties.Name="PDF"
+                                 IsChecked="{Binding Format, Converter={StaticResource Choice}, ConverterParameter={x:Static editor:ExportFormat.Pdf}}" />
+                    <RadioButton GroupName="Format" Style="{StaticResource Segment}" Content="SVG" AutomationProperties.Name="SVG" Margin="0"
+                                 IsChecked="{Binding Format, Converter={StaticResource Choice}, ConverterParameter={x:Static editor:ExportFormat.Svg}}" />
+                </UniformGrid>
+                <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" Text="{Binding FormatBlurb}" />
+
+                <Grid Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Whole design or selection -->
+                    <TextBlock Style="{StaticResource RowLabel}" Text="Export"
+                               Visibility="{Binding CanExportSelection, Converter={StaticResource FlagVisible}}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8" AutomationProperties.Name="Export"
+                                Visibility="{Binding CanExportSelection, Converter={StaticResource FlagVisible}}">
+                        <RadioButton GroupName="Region" Content="Whole design"
+                                     IsChecked="{Binding SelectionOnly, Converter={StaticResource Choice}, ConverterParameter={StaticResource False}}" />
+                        <RadioButton GroupName="Region" Content="Selection only"
+                                     IsChecked="{Binding SelectionOnly, Converter={StaticResource Choice}, ConverterParameter={StaticResource True}}" />
+                    </StackPanel>
+
+                    <!-- Size or resolution (PNG, JPEG) -->
+                    <TextBlock Grid.Row="1" Style="{StaticResource RowLabel}" Text="{Binding ScaleTitle}"
+                               Visibility="{Binding ShowsScale, Converter={StaticResource FlagVisible}}" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" MinHeight="40" MinWidth="160" HorizontalAlignment="Left" Margin="0,0,0,8"
+                              VerticalContentAlignment="Center" ItemsSource="{Binding ScaleOptions}" SelectedItem="{Binding SelectedScaleOption}"
+                              DisplayMemberPath="Label" AutomationProperties.Name="{Binding ScaleTitle}"
+                              Visibility="{Binding ShowsScale, Converter={StaticResource FlagVisible}}" />
+
+                    <TextBlock Grid.Row="2" Style="{StaticResource RowLabel}" Text="Pixels" Margin="0,0,12,6"
+                               Visibility="{Binding ShowsScale, Converter={StaticResource FlagVisible}}" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PixelSizeText}" Margin="0,0,0,6"
+                               AutomationProperties.Name="{Binding PixelSizeText, StringFormat='Pixels {0}'}"
+                               Visibility="{Binding ShowsScale, Converter={StaticResource FlagVisible}}" />
+
+                    <TextBlock Grid.Row="3" Style="{StaticResource RowLabel}" Text="{Binding PhysicalSizeTitle}" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PhysicalSizeText}" />
+                </Grid>
+
+                <CheckBox Margin="0,12,0,0" Content="Transparent background" IsChecked="{Binding Transparent}"
+                          Visibility="{Binding ShowsTransparent, Converter={StaticResource FlagVisible}}" />
+
+                <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowsJpegQuality, Converter={StaticResource FlagVisible}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Opacity="0.75" Text="{Binding JpegQualityText}" />
+                        <TextBlock Text="Quality" />
+                    </DockPanel>
+                    <Slider Minimum="40" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                            Value="{Binding JpegQuality, Converter={StaticResource Scale}, ConverterParameter=100}"
+                            AutomationProperties.Name="Quality" />
+                </StackPanel>
+
+                <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowsTextAsOutlines, Converter={StaticResource FlagVisible}}">
+                    <CheckBox Content="Convert text to outlines" IsChecked="{Binding TextAsOutlines}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" Text="{Binding TextAsOutlinesHint}" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <DockPanel Margin="0,16,0,0" Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource MenuGlyph}" VerticalAlignment="Top" Margin="0,1,8,0"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" Text="{x:Static cutout:StudioGlyphs.Warning}" />
+            <TextBlock x:Name="ErrorMessage" Text="{Binding ErrorText}" TextWrapping="Wrap" FontWeight="SemiBold"
+                       AutomationProperties.Name="{Binding ErrorText}" />
+        </DockPanel>
+
+        <DockPanel Margin="0,24,0,0" LastChildFill="False">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                        Visibility="{Binding IsExporting, Converter={StaticResource FlagVisible}}">
+                <ProgressBar IsIndeterminate="True" Width="80" Height="4" Margin="0,0,10,0" AutomationProperties.Name="Exporting" />
+                <TextBlock x:Name="ExportingText" Text="Exporting…" />
+            </StackPanel>
+            <Button x:Name="ExportButton" DockPanel.Dock="Right" Content="_Export…" MinWidth="120" MinHeight="40" Margin="8,0,0,0"
+                    IsDefault="True" Style="{DynamicResource AccentButtonStyle}" Click="Export" IsEnabled="{Binding CanExport}"
+                    ToolTip="Choose where to save the file (Enter)" />
+            <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Cancel" MinWidth="120" MinHeight="40" IsCancel="True"
+                    IsEnabled="{Binding CanExport}" />
+        </DockPanel>
     </StackPanel>
 </Window>
