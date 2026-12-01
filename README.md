@@ -10,8 +10,8 @@ Everything runs on your PC. Background removal uses an on-device AI model, and n
 
 ## Installing
 
-1. Open the latest successful run under **Actions ▸ Windows** in this repository and download **Wheelhouse-installers**.
-2. Run `Wheelhouse-Setup-…-x64.exe` (most PCs) or `…-arm64.exe` (Arm laptops such as Surface Pro X or Snapdragon PCs).
+1. Open **Releases** in this repository (right-hand side of the repository page) and download the installer from the latest release: `Wheelhouse-Setup-…-x64.exe` for most PCs, or `…-arm64.exe` for Arm laptops (Surface Pro X, Snapdragon PCs). Builds of every change are also under **Actions ▸ Windows ▸ Wheelhouse-installers**.
+2. Run the installer.
 3. The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Choose **More info ▸ Run anyway**.
 
 It installs for your user account only (no administrator password needed), makes `.wheelhouse` files open in Wheelhouse, and adds Wheelhouse to File Explorer's **Open with** menu for SVGs and images (which start a new design) without making it their default app.
@@ -30,7 +30,7 @@ The feature set is the same. Where macOS and Windows do things differently, Whee
 | Windows reopen when the app starts | The designs that were open reopen when Wheelhouse starts without a file (turn off in Settings) |
 | Page Setup | **File ▸ Page Setup…**: paper, orientation, margins and actual size, shrink to fit or fit to page, with a preview. Printing is vector, like the Mac |
 | Colour panel magnifier | **Pick colour from screen** in the colour picker (or press I): click anywhere, or move with the arrow keys and press Enter |
-| Apple Vision background removal | On-device ONNX model (BiRefNet/IS-Net) |
+| Apple Vision background removal | On-device IS-Net model via ONNX Runtime (see `models/README.md`) |
 | Logo folder `~/Desktop/Production Designs/Logo` | `Desktop\Production Designs\Logo` (changeable in Settings) |
 | VoiceOver labels | Narrator / UI Automation names |
 
