@@ -148,7 +148,8 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <controls:IconButton Glyph="{x:Static controls:Glyphs.Duplicate}" Help="Duplicate" Command="{Binding DuplicateCommand}" Margin="0,0,4,0" />
-                    <controls:IconButton Glyph="{x:Static controls:Glyphs.Delete}" Help="Delete" Command="{Binding DeleteCommand}" />
+                    <controls:IconButton Glyph="{x:Static controls:Glyphs.Delete}" Help="Delete" Click="DeleteClicked"
+                                         controls:FocusKeeper.MovesFocusOn="True" />
                 </StackPanel>
                 <WrapPanel>
                     <controls:IconButton Icon="{x:Static controls:PanelIcons.BringToFront}" Help="Bring to front" Command="{Binding ArrangeCommand}"

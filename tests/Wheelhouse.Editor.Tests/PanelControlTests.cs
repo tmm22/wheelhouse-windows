@@ -216,6 +216,10 @@ public class PanelFontTests
         Assert.True(rows[2].IsCurrent);
         Assert.Equal("Arial, current font", rows[2].AccessibleName);
         Assert.Equal(2 + 1 + catalog.Families.Count + 1, rows.Count);
+        // Arial is listed under Recent and under All fonts: two distinct rows.
+        var arials = rows.Where(r => r.Text == "Arial").ToList();
+        Assert.Equal(2, arials.Count);
+        Assert.NotEqual(arials[0], arials[1]);
 
         var results = FontList.Rows(catalog.Families, ["Georgia"], "segoe", null);
         Assert.Equal(["Results", "Segoe UI", "Segoe UI Emoji"], results.Select(r => r.Text));

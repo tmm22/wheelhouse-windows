@@ -34,6 +34,7 @@ public class ColorRow : UserControl
     readonly TextBox _hex = new() { Width = 96, MinHeight = 36, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 6, 0) };
     readonly ColorWell _well = new();
     readonly SwatchStrip _strip = new() { Margin = new Thickness(-5, 4, 0, 0) };
+    ColorSources? _sources;
     bool _hexDirty;
     bool _showing;
     bool _changedWhileTyping;
@@ -124,7 +125,8 @@ public class ColorRow : UserControl
     {
         if (ColorPicking.GetSources(this) is not { } sources) return;
         _strip.Colors = sources.SwatchStrip;
-        sources.PropertyChanged -= SourcesChanged;
+        if (_sources is not null) _sources.PropertyChanged -= SourcesChanged;
+        _sources = sources;
         sources.PropertyChanged += SourcesChanged;
         Unloaded -= Detach;
         Unloaded += Detach;
@@ -137,7 +139,9 @@ public class ColorRow : UserControl
 
     void Detach(object sender, RoutedEventArgs e)
     {
-        if (ColorPicking.GetSources(this) is { } sources) sources.PropertyChanged -= SourcesChanged;
+        // The inherited sources are already gone when Unloaded fires, so use the ones subscribed to.
+        if (_sources is not null) _sources.PropertyChanged -= SourcesChanged;
+        _sources = null;
     }
 
     void ShowColor()

@@ -27,8 +27,9 @@ public sealed class SystemFontCatalog : IFontCatalog
 public enum FontListRowKind { Header, Family }
 
 /// One row of the font list: a section header ("Recent", "All fonts", "Results") or a family,
-/// which the list shows in its own typeface.
-public sealed record FontListRow(FontListRowKind Kind, string Text, bool IsCurrent = false)
+/// which the list shows in its own typeface. <paramref name="Section"/> keeps a family listed both
+/// under Recent and under All fonts as two distinct rows (for selection and scrolling).
+public sealed record FontListRow(FontListRowKind Kind, string Text, bool IsCurrent = false, string Section = "")
 {
     public bool IsHeader => Kind == FontListRowKind.Header;
 
@@ -54,15 +55,15 @@ public static class FontList
         if (query.Length == 0 && recent.Count > 0)
         {
             rows.Add(new FontListRow(FontListRowKind.Header, "Recent"));
-            rows.AddRange(recent.Select(f => Family(f, current)));
+            rows.AddRange(recent.Select(f => Family(f, current, "Recent")));
         }
         rows.Add(new FontListRow(FontListRowKind.Header, query.Length == 0 ? "All fonts" : "Results"));
-        rows.AddRange(families.Where(f => Matches(f, query)).Select(f => Family(f, current)));
+        rows.AddRange(families.Where(f => Matches(f, query)).Select(f => Family(f, current, "All")));
         return rows;
     }
 
-    static FontListRow Family(string family, string? current) =>
-        new(FontListRowKind.Family, family, string.Equals(family, current, StringComparison.OrdinalIgnoreCase));
+    static FontListRow Family(string family, string? current, string section) =>
+        new(FontListRowKind.Family, family, string.Equals(family, current, StringComparison.OrdinalIgnoreCase), section);
 
     /// Case-insensitive "contains", like the Mac's search. Spaces are ignored as well, so
     /// "segoeui" and "segoe ui" both find "Segoe UI".

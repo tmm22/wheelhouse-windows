@@ -439,6 +439,7 @@ public class ValueSlider : UserControl
             _slider.LargeChange = Step > 0 ? Math.Max(Step, range / 10) : range / 10;
             _slider.TickFrequency = Step > 0 ? Step : range / 100;
             _slider.IsSnapToTickEnabled = Step > 0;
+            _readout.Step = _slider.SmallChange; // Up/Down in the box move as far as the arrow keys on the slider
             _slider.Value = Math.Clamp(Value, min, max);
             AutomationProperties.SetItemStatus(_slider, Display.FormatWithSuffix(Value));
         }

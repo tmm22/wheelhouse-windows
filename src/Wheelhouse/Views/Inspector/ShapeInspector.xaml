@@ -63,32 +63,32 @@
                     <controls:ValueSlider Label="Thickness" Value="{Binding StrokeWidth}" Minimum="0.5" Maximum="80" />
                     <TextBlock Text="Style" Margin="0,6,0,4" />
                     <UniformGrid Rows="1" AutomationProperties.Name="Line style">
-                        <controls:ChoiceToggle Title="Solid" Style="{StaticResource Segment}" IsChecked="{Binding IsSolid, Mode=OneWay}"
+                        <controls:ChoiceToggle Title="Solid" Help="Solid line" Style="{StaticResource Segment}" IsChecked="{Binding IsSolid, Mode=OneWay}"
                                                Command="{Binding DashCommand}" CommandParameter="{x:Static core:StrokeDash.Solid}" />
-                        <controls:ChoiceToggle Title="Dashed" Style="{StaticResource Segment}" IsChecked="{Binding IsDashed, Mode=OneWay}"
+                        <controls:ChoiceToggle Title="Dashed" Help="Dashed line" Style="{StaticResource Segment}" IsChecked="{Binding IsDashed, Mode=OneWay}"
                                                Command="{Binding DashCommand}" CommandParameter="{x:Static core:StrokeDash.Dashed}" />
-                        <controls:ChoiceToggle Title="Dotted" Style="{StaticResource Segment}" IsChecked="{Binding IsDotted, Mode=OneWay}"
+                        <controls:ChoiceToggle Title="Dotted" Help="Dotted line" Style="{StaticResource Segment}" IsChecked="{Binding IsDotted, Mode=OneWay}"
                                                Command="{Binding DashCommand}" CommandParameter="{x:Static core:StrokeDash.Dotted}" Margin="0" />
                     </UniformGrid>
                     <StackPanel Visibility="{Binding ShowCaps, Converter={StaticResource PanelVisible}}">
                         <TextBlock Text="Ends" Margin="0,10,0,4" />
                         <UniformGrid Rows="1" AutomationProperties.Name="Line ends">
-                            <controls:ChoiceToggle Title="Flat" Style="{StaticResource Segment}" IsChecked="{Binding IsFlatCap, Mode=OneWay}"
+                            <controls:ChoiceToggle Title="Flat" Help="Flat line ends" Style="{StaticResource Segment}" IsChecked="{Binding IsFlatCap, Mode=OneWay}"
                                                    Command="{Binding CapCommand}" CommandParameter="{x:Static core:StrokeCap.Butt}" />
-                            <controls:ChoiceToggle Title="Round" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundCap, Mode=OneWay}"
+                            <controls:ChoiceToggle Title="Round" Help="Round line ends" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundCap, Mode=OneWay}"
                                                    Command="{Binding CapCommand}" CommandParameter="{x:Static core:StrokeCap.Round}" />
-                            <controls:ChoiceToggle Title="Square" Style="{StaticResource Segment}" IsChecked="{Binding IsSquareCap, Mode=OneWay}"
+                            <controls:ChoiceToggle Title="Square" Help="Square line ends" Style="{StaticResource Segment}" IsChecked="{Binding IsSquareCap, Mode=OneWay}"
                                                    Command="{Binding CapCommand}" CommandParameter="{x:Static core:StrokeCap.Square}" Margin="0" />
                         </UniformGrid>
                     </StackPanel>
                     <StackPanel Visibility="{Binding ShowJoins, Converter={StaticResource PanelVisible}}">
                         <TextBlock Text="Corners" Margin="0,10,0,4" />
                         <UniformGrid Rows="1" AutomationProperties.Name="Border corners">
-                            <controls:ChoiceToggle Title="Sharp" Style="{StaticResource Segment}" IsChecked="{Binding IsSharpJoin, Mode=OneWay}"
+                            <controls:ChoiceToggle Title="Sharp" Help="Sharp corners" Style="{StaticResource Segment}" IsChecked="{Binding IsSharpJoin, Mode=OneWay}"
                                                    Command="{Binding JoinCommand}" CommandParameter="{x:Static core:StrokeJoin.Miter}" />
-                            <controls:ChoiceToggle Title="Round" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundJoin, Mode=OneWay}"
+                            <controls:ChoiceToggle Title="Round" Help="Round corners" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundJoin, Mode=OneWay}"
                                                    Command="{Binding JoinCommand}" CommandParameter="{x:Static core:StrokeJoin.Round}" />
-                            <controls:ChoiceToggle Title="Bevel" Style="{StaticResource Segment}" IsChecked="{Binding IsBevelJoin, Mode=OneWay}"
+                            <controls:ChoiceToggle Title="Bevel" Help="Bevelled corners" Style="{StaticResource Segment}" IsChecked="{Binding IsBevelJoin, Mode=OneWay}"
                                                    Command="{Binding JoinCommand}" CommandParameter="{x:Static core:StrokeJoin.Bevel}" Margin="0" />
                         </UniformGrid>
                     </StackPanel>

@@ -134,7 +134,7 @@ public partial class LayersPanel : UserControl
                 e.Handled = true;
                 break;
             case Key.Delete or Key.Back when _model.HasSelection:
-                _model.DeleteSelection();
+                DeleteKeepingFocus(() => _model.DeleteSelection());
                 e.Handled = true;
                 break;
         }
@@ -145,6 +145,25 @@ public partial class LayersPanel : UserControl
             ? ItemsControl.ContainerFromElement(List, focused) as ListBoxItem
             : null)?.DataContext as LayerItem
         ?? List.SelectedItem as LayerItem;
+
+    /// Deletes, then puts the keyboard on the row now where the first deleted one was (or on the
+    /// canvas when no layers are left), so keyboard users don't lose their place.
+    void DeleteKeepingFocus(Action delete)
+    {
+        int row = List.SelectedIndex;
+        if (FocusedItem() is { } focused && _layers?.Items.IndexOf(focused) is int index and >= 0) row = Math.Min(row < 0 ? index : row, index);
+        delete();
+        int count = _layers?.Items.Count ?? 0;
+        if (count == 0)
+        {
+            _model?.CanvasCommands.FocusCanvas?.Invoke();
+            return;
+        }
+        var target = _layers!.Items[Math.Clamp(row, 0, count - 1)];
+        List.ScrollIntoView(target);
+        List.UpdateLayout();
+        (List.ItemContainerGenerator.ContainerFromItem(target) as ListBoxItem)?.Focus();
+    }
 
     void FocusSelectedRow()
     {
@@ -245,7 +264,7 @@ public partial class LayersPanel : UserControl
 
     void DeleteClicked(object sender, RoutedEventArgs e)
     {
-        if (ItemOf(sender) is { } item) _layers?.Delete(item.Id);
+        if (ItemOf(sender) is { } item && _layers is { } layers) DeleteKeepingFocus(() => layers.Delete(item.Id));
     }
 
     void FrontClicked(object sender, RoutedEventArgs e) => MoveFromMenu(sender, ArrangeOrder.Front);
@@ -286,8 +305,18 @@ public partial class LayersPanel : UserControl
     {
         if (_selectOnRelease is { } item)
         {
-            List.SelectedItems.Clear();
-            List.SelectedItem = item;
+            // Change the list and the editor in one step (clearing first would briefly select nothing).
+            _syncing = true;
+            try
+            {
+                List.SelectedItems.Clear();
+                List.SelectedItem = item;
+            }
+            finally
+            {
+                _syncing = false;
+            }
+            _layers?.Select([item.Id]);
         }
         _pressPoint = null;
         _pressed = null;
@@ -308,22 +337,20 @@ public partial class LayersPanel : UserControl
         var ids = pressed.IsSelected ? _layers.Items.Where(i => i.IsSelected).Select(i => i.Id) : [pressed.Id];
         var rows = _layers.RowsOf(ids).ToArray();
         var data = new DataObject(RowsFormat, rows);
-        _insertion ??= AdornerLayer.GetAdornerLayer(List) is { } layer ? Add(layer, new InsertionAdorner(List)) : null;
+        // A fresh insertion line for each drag (switching tabs removes adorners from the layer).
+        var layer = AdornerLayer.GetAdornerLayer(List);
+        _insertion = layer is null ? null : new InsertionAdorner(List);
+        if (_insertion is not null) layer!.Add(_insertion);
         try
         {
             DragDrop.DoDragDrop(List, data, DragDropEffects.Move);
         }
         finally
         {
-            _insertion?.Hide();
+            if (_insertion is not null) layer?.Remove(_insertion);
+            _insertion = null;
             _pressed = null;
         }
-    }
-
-    static InsertionAdorner Add(AdornerLayer layer, InsertionAdorner adorner)
-    {
-        layer.Add(adorner);
-        return adorner;
     }
 
     /// The insertion row under the pointer, and where to draw the insertion line (in list coordinates).

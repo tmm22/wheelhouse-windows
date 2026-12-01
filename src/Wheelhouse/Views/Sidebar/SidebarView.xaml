@@ -26,7 +26,8 @@
                         <ControlTemplate TargetType="TabControl">
                             <DockPanel>
                                 <UniformGrid DockPanel.Dock="Top" Rows="1" IsItemsHost="True" Margin="8,8,8,8"
-                                             KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                             KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Once"
+                                             KeyboardNavigation.DirectionalNavigation="Cycle" />
                                 <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                                 <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2" />
                             </DockPanel>

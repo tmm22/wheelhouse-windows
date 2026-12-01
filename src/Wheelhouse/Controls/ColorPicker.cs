@@ -339,6 +339,7 @@ public sealed class ColorPickerPanel : UserControl
         _done.SetResourceReference(StyleProperty, "AccentButtonStyle");
         _pin.Click += (_, _) =>
         {
+            _done.Focus(); // the button is about to disable itself
             _sources?.AddToPalette(_color);
             UpdatePin();
         };
@@ -490,7 +491,7 @@ public sealed class ColorPickerPanel : UserControl
             _showingHex = false;
         }
         _after.Background = ColorBridge.Brush(_color);
-        AutomationProperties.SetName(_after, $"New colour, {ColorText.AccessibleName(_color)}");
+        AutomationProperties.SetItemStatus(_hex, ColorText.AccessibleName(_color));
         foreach (var strip in _swatches.Children.OfType<SwatchStrip>()) strip.Selected = _color;
         UpdatePin();
     }
@@ -538,7 +539,8 @@ public sealed class ColorPickerPanel : UserControl
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (e.Key == Key.Escape && !e.Handled)
+        // Esc first undoes typing in the hex box (its own handler); otherwise it closes the picker.
+        if (e.Key == Key.Escape && !e.Handled && !(_hexDirty && _hex.IsKeyboardFocused))
         {
             Close?.Invoke();
             e.Handled = true;

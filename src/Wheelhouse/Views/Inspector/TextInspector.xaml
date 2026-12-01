@@ -75,13 +75,13 @@
                 <DockPanel Margin="0,4,0,4">
                     <TextBlock Text="Alignment" Style="{StaticResource PanelRowLabel}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" AutomationProperties.Name="Alignment">
-                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextLeft}" Help="Left" IsChecked="{Binding IsAlignedLeft, Mode=OneWay}"
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextLeft}" Help="Align text left" IsChecked="{Binding IsAlignedLeft, Mode=OneWay}"
                                                Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Left}" Margin="0,0,4,0" />
-                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextCenter}" Help="Centre" IsChecked="{Binding IsAlignedCenter, Mode=OneWay}"
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextCenter}" Help="Centre text" IsChecked="{Binding IsAlignedCenter, Mode=OneWay}"
                                                Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Center}" Margin="0,0,4,0" />
-                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextRight}" Help="Right" IsChecked="{Binding IsAlignedRight, Mode=OneWay}"
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextRight}" Help="Align text right" IsChecked="{Binding IsAlignedRight, Mode=OneWay}"
                                                Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Right}" Margin="0,0,4,0" />
-                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextJustify}" Help="Justified" IsChecked="{Binding IsJustified, Mode=OneWay}"
+                        <controls:ChoiceToggle Icon="{x:Static controls:PanelIcons.TextJustify}" Help="Justify text" IsChecked="{Binding IsJustified, Mode=OneWay}"
                                                Command="{Binding AlignCommand}" CommandParameter="{x:Static core:TextAlignment.Justified}" />
                     </StackPanel>
                 </DockPanel>

@@ -23,7 +23,10 @@ public static class SkiaBitmaps
         {
             fixed (byte* p = pixels)
             {
-                image.ReadPixels(info, (IntPtr)p, info.RowBytes, 0, 0);
+                if (!image.ReadPixels(info, (IntPtr)p, info.RowBytes, 0, 0))
+                {
+                    throw new InvalidOperationException("The picture couldn't be read.");
+                }
             }
         }
         var bitmap = BitmapSource.Create(image.Width, image.Height, dpi, dpi, PixelFormats.Pbgra32, null, pixels, info.RowBytes);
@@ -39,13 +42,22 @@ public static class SkiaBitmaps
 /// Shows an SKImage (such as a logo thumbnail) in an Image element.
 public sealed class SkiaImageConverter : IValueConverter
 {
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value switch
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        try
         {
-            SKImage image => SkiaBitmaps.Cached(image),
-            ImageSource source => source,
-            _ => null,
-        };
+            return value switch
+            {
+                SKImage image => SkiaBitmaps.Cached(image),
+                ImageSource source => source,
+                _ => null,
+            };
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // the tile shows its placeholder icon
+        }
+    }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }

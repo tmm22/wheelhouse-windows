@@ -28,7 +28,7 @@
                     </DockPanel>
                     <StackPanel Visibility="{Binding IsOutdated, Converter={StaticResource PanelVisible}}">
                         <controls:ToolButton Title="File changed — Update" Glyph="{x:Static controls:PanelGlyphs.Update}" IsAccent="True"
-                                             Command="{Binding UpdateFromSourceCommand}" />
+                                             Command="{Binding UpdateFromSourceCommand}" controls:FocusKeeper.MovesFocusOn="True" />
                         <TextBlock Text="Updating replaces any recolouring done here." Style="{StaticResource PanelCaption}" />
                     </StackPanel>
                     <Button Content="Reload from File" Command="{Binding UpdateFromSourceCommand}" Style="{StaticResource PanelWideButton}"

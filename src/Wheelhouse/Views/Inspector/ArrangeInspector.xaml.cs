@@ -27,6 +27,14 @@ public partial class ArrangeInspector : UserControl
         if (e.PropertyName is "" or nameof(ArrangeViewModel.IsLocked)) UpdateLockGlyph();
     }
 
+    /// Deletes the selection and puts the keyboard on the canvas (this section goes away with it).
+    void DeleteClicked(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+        _viewModel.DeleteCommand.Execute(null);
+        _viewModel.Model.CanvasCommands.FocusCanvas?.Invoke();
+    }
+
     /// A closed padlock while everything selected is locked (the button then unlocks).
     void UpdateLockGlyph() => LockButton.Glyph = _viewModel?.IsLocked == true ? Glyphs.Lock : Glyphs.Unlock;
 }
