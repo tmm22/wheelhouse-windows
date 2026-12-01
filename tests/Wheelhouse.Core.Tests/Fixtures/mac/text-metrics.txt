@@ -1,0 +1,13 @@
+00000000-0000-4000-8000-000000000011 size=400.0x231.0 lines=["Wheelie Mods", "Design ", "Studio"]
+  line 0 origin=(1.310546875, 63.60000000000002) width=397.37890625
+  line 1 origin=(100.6484375, 141.20000000000005) width=198.703125
+  line 2 origin=(106.91015625, 218.80000000000007) width=186.1796875
+  natural=402.44140625x154.0 lineHeight=64.39453125
+00000000-0000-4000-8000-000000000012 size=400.0x70.0 lines=["Strong, light accessories for everyday ", "wheelchair users. Designed in Australia."]
+  line 0 origin=(0.0, 30.0) width=400.0
+  line 1 origin=(0.0, 65.0) width=398.0947265625
+  natural=775.607421875x35.0 lineHeight=24.9970703125
+00000000-0000-4000-8000-000000000013 size=320.0x73.0 lines=["LIMITED GRIP ", "FRIENDLY"]
+  line 0 origin=(87.169921875, 29.650000000000006) width=232.830078125
+  line 1 origin=(152.361328125, 66.30000000000001) width=167.638671875
+  natural=411.46875x37.02685546875 lineHeight=32.197265625

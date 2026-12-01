@@ -1,0 +1,13 @@
+bin/
+obj/
+artifacts/
+publish/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+.DS_Store
+TestResults/
+# Downloaded at build time (see scripts/fetch-model.*)
+models/*.onnx

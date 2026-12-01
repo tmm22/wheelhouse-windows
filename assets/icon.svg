@@ -1,4 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#dc2626"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">WF</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#6aa3dc"/>
+      <stop offset="1" stop-color="#2d5c96"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f07a52"/>
+      <stop offset="1" stop-color="#d9502f"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="4"/>
+  <circle cx="478" cy="566" r="252" fill="none" stroke="#ffffff" stroke-width="58"/>
+  <g stroke="#ffffff" stroke-width="22" stroke-linecap="round">
+    <line x1="531" y1="580" x2="692" y2="623"/>
+    <line x1="493" y1="619" x2="536" y2="780"/>
+    <line x1="439" y1="605" x2="321" y2="723"/>
+    <line x1="425" y1="552" x2="264" y2="509"/>
+    <line x1="463" y1="513" x2="420" y2="352"/>
+    <line x1="517" y1="527" x2="635" y2="409"/>
+  </g>
+  <circle cx="478" cy="566" r="54" fill="#ffffff"/>
+  <circle cx="478" cy="566" r="22" fill="#2d5c96"/>
+  <path d="M434.2,317.8 A252,252 0 0 1 714.8,479.8" fill="none" stroke="url(#arc)" stroke-width="58" stroke-linecap="round"/>
+  <path d="M752,176 C762,262 774,284 862,294 C774,304 762,326 752,412 C742,326 730,304 642,294 C730,284 742,262 752,176 Z" fill="#ffffff"/>
+  <path d="M846,402 C850,436 855,444 890,448 C855,452 850,460 846,494 C842,460 837,452 802,448 C837,444 842,436 846,402 Z" fill="#ffffff" fill-opacity="0.85"/>
 </svg>

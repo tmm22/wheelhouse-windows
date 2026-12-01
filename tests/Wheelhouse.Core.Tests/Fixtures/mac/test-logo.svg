@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60">
+  <style>.blue{fill:#4e88ca}.orange{fill:#e35f41}</style>
+  <rect class="blue" x="0" y="0" width="60" height="60" rx="8"/>
+  <circle class="orange" cx="75" cy="30" r="22"/>
+  <path d="M10 50 A 20 20 0 0 1 50 50 Z" fill="#ffffff" fill-rule="evenodd"/>
+  <path d="M65 10 L95 50" stroke="#222222" stroke-width="3" stroke-linecap="round" fill="none"/>
+</svg>
