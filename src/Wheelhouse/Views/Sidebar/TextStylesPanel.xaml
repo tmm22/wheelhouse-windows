@@ -1,0 +1,56 @@
+<!--
+    Text panel: add a text box, or a heading, subheading, body or brand combination shown in its
+    own style (click to add, or drag onto the canvas).
+-->
+<UserControl x:Class="Wheelhouse.Views.Sidebar.TextStylesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Sidebar"
+             mc:Ignorable="d"
+             AutomationProperties.Name="Text">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        <local:TextStyleImageConverter x:Key="TextStyleImage" />
+
+        <!-- A preset on a white card, as it will look on the artboard. -->
+        <DataTemplate x:Key="TextTile" DataType="{x:Type panels:TextStyleTile}">
+            <Button Style="{StaticResource PanelTileButton}" Click="TextClicked" Padding="3" Margin="0,4"
+                    ToolTip="{Binding AccessibleName}" AutomationProperties.Name="{Binding AccessibleName}"
+                    local:SidebarDrag.Payload="{Binding Payload}">
+                <Border Background="White" CornerRadius="6" Padding="10" BorderThickness="1"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <Image x:Name="Preview" Source="{Binding Converter={StaticResource TextStyleImage}}" Stretch="Uniform"
+                           StretchDirection="DownOnly" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsCentered}" Value="True">
+                    <Setter TargetName="Preview" Property="HorizontalAlignment" Value="Center" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="12,12,12,16">
+            <controls:ToolButton Title="Add a text box" Glyph="{x:Static controls:Glyphs.Text}" IsAccent="True" Click="AddTextBox"
+                                 ToolTip="Add a text box and start typing (Ctrl+Alt+T)" />
+            <TextBlock Text="Basic" Style="{StaticResource PanelSectionTitle}" Margin="0,16,0,4" />
+            <ItemsControl ItemsSource="{x:Static panels:TextStyleTile.Basic}" ItemTemplate="{StaticResource TextTile}" Focusable="False"
+                          AutomationProperties.Name="Basic text styles" />
+            <TextBlock Text="Combinations" Style="{StaticResource PanelSectionTitle}" Margin="0,16,0,4" />
+            <ItemsControl ItemsSource="{x:Static panels:TextStyleTile.Combinations}" ItemTemplate="{StaticResource TextTile}" Focusable="False"
+                          AutomationProperties.Name="Text combinations" />
+            <TextBlock Style="{StaticResource PanelCaption}" Margin="0,10,0,0"
+                       Text="Change fonts, colours and spacing in the inspector after adding text. Double-click text on the canvas to type." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

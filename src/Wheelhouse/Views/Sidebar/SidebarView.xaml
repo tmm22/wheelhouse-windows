@@ -1,10 +1,118 @@
-<!-- PLACEHOLDER: built in the next phase -->
+<!--
+    Left sidebar: Brand (logo library and colours), Shapes, Text and Layers, one tab each
+    (Ctrl+1…4 from anywhere; Left/Right on the tab strip). The tab is EditorModel.SidebarTab.
+-->
 <UserControl x:Class="Wheelhouse.Views.Sidebar.SidebarView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             AutomationProperties.Name="Sidebar">
-    <StackPanel Margin="16">
-        <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding SidebarTab}" />
-        <TextBlock Margin="0,8,0,0" Opacity="0.6" TextWrapping="Wrap" Text="Brand, Shapes, Text and Layers panels" />
-    </StackPanel>
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:editor="clr-namespace:Wheelhouse.Editor;assembly=Wheelhouse.Editor"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Sidebar"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=editor:EditorModel}"
+             AutomationProperties.Name="Sidebar"
+             controls:ColorPicking.Placement="Right">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- Tabs share the width equally, with the panel below a divider. -->
+            <Style x:Key="SidebarTabs" TargetType="TabControl">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabControl">
+                            <DockPanel>
+                                <UniformGrid DockPanel.Dock="Top" Rows="1" IsItemsHost="True" Margin="8,8,8,8"
+                                             KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2" />
+                            </DockPanel>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- One tab: icon over title; the selected tab is tinted with the accent colour. -->
+            <Style x:Key="SidebarTab" TargetType="TabItem">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+                <Setter Property="MinHeight" Value="52" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Border x:Name="Chrome" CornerRadius="8" Padding="2,6" Margin="2,0" Background="Transparent">
+                                <Grid>
+                                    <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Border x:Name="Pill" Width="18" Height="3" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="0,0,0,-5"
+                                            Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                    <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsSelected" Value="False" />
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <TabControl x:Name="Tabs" Style="{StaticResource SidebarTabs}" SelectedValuePath="Tag" SelectedValue="{Binding SidebarTab}"
+                AutomationProperties.Name="Sidebar panels">
+        <TabItem Tag="{x:Static editor:SidebarTab.Brand}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Brand"
+                 ToolTip="Logos and brand colours (Ctrl+1)">
+            <TabItem.Header>
+                <StackPanel>
+                    <controls:GlyphText Text="{x:Static controls:Glyphs.Logo}" FontSize="17" HorizontalAlignment="Center" />
+                    <TextBlock Text="Brand" FontSize="12" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <local:BrandPanel x:Name="BrandPanel" />
+        </TabItem>
+        <TabItem Tag="{x:Static editor:SidebarTab.Elements}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Shapes"
+                 ToolTip="Shapes, lines and images (Ctrl+2)">
+            <TabItem.Header>
+                <StackPanel>
+                    <controls:GlyphText Text="{x:Static controls:Glyphs.Shape}" FontSize="17" HorizontalAlignment="Center" />
+                    <TextBlock Text="Shapes" FontSize="12" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <local:ShapesPanel x:Name="ShapesPanel" />
+        </TabItem>
+        <TabItem Tag="{x:Static editor:SidebarTab.Text}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Text"
+                 ToolTip="Text styles (Ctrl+3)">
+            <TabItem.Header>
+                <StackPanel>
+                    <controls:GlyphText Text="{x:Static controls:Glyphs.Text}" FontSize="17" HorizontalAlignment="Center" />
+                    <TextBlock Text="Text" FontSize="12" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <local:TextStylesPanel x:Name="TextPanel" />
+        </TabItem>
+        <TabItem Tag="{x:Static editor:SidebarTab.Layers}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Layers"
+                 ToolTip="Layers, top first (Ctrl+4)">
+            <TabItem.Header>
+                <StackPanel>
+                    <controls:GlyphText Text="{x:Static controls:Glyphs.Layers}" FontSize="17" HorizontalAlignment="Center" />
+                    <TextBlock Text="Layers" FontSize="12" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <local:LayersPanel x:Name="LayersPanel" />
+        </TabItem>
+    </TabControl>
 </UserControl>

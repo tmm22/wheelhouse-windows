@@ -1,0 +1,59 @@
+<!--
+    Canvas settings (nothing selected): size presets, width and height in the design's unit,
+    orientation and background.
+-->
+<UserControl x:Class="Wheelhouse.Views.Inspector.CanvasInspector"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=panels:CanvasInspectorViewModel}"
+             Focusable="False" IsTabStop="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="Canvas size" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:ToolButton x:Name="SizeButton" Title="Choose a size…" Glyph="{x:Static controls:Glyphs.Document}"
+                                     controls:DropDown.OpensMenu="True" ToolTip="Social posts, print sizes, labels and stickers">
+                    <controls:ToolButton.ContextMenu>
+                        <ContextMenu x:Name="SizeMenu" />
+                    </controls:ToolButton.ContextMenu>
+                </controls:ToolButton>
+                <controls:NumberField Label="Width" Value="{Binding Width}" Display="{Binding SizeDisplay}" LabelWidth="68"
+                                      Minimum="0.1" Maximum="100000" Margin="0,8,0,2" />
+                <controls:NumberField Label="Height" Value="{Binding Height}" Display="{Binding SizeDisplay}" LabelWidth="68"
+                                      Minimum="0.1" Maximum="100000" />
+                <CheckBox Content="Keep proportions" IsChecked="{Binding KeepProportions}" Style="{StaticResource PanelCheckBox}" />
+                <DockPanel Margin="0,4,0,0">
+                    <TextBlock Text="Units" Style="{StaticResource PanelRowLabel}" Width="60" />
+                    <ComboBox ItemsSource="{x:Static panels:CanvasInspectorViewModel.UnitOptions}" DisplayMemberPath="Label"
+                              SelectedValuePath="Unit" SelectedValue="{Binding SelectedUnit}" Style="{StaticResource PanelComboBox}"
+                              AutomationProperties.Name="Units" />
+                </DockPanel>
+                <controls:ToolButton Title="Swap orientation" Glyph="{x:Static controls:Glyphs.RotateRight}" Command="{Binding SwapOrientationCommand}"
+                                     Margin="0,8,0,4" ToolTip="Swap the width and height" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Background" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <CheckBox Content="Transparent" IsChecked="{Binding IsTransparent}" Style="{StaticResource PanelCheckBox}" />
+                <controls:ColorRow Label="Colour" Color="{Binding BackgroundColor}" AllowsOpacity="False"
+                                   Visibility="{Binding HasBackground, Converter={StaticResource PanelVisible}}" />
+                <TextBlock Text="Transparent areas export as transparent in PNG and SVG." Style="{StaticResource PanelCaption}"
+                           Visibility="{Binding IsTransparent, Converter={StaticResource PanelVisible}}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,131 @@
+<!--
+    Brand panel: the logo library (click a logo to add it, drag it onto the canvas) and the
+    brand colours, the design's palette and the colours in use.
+-->
+<UserControl x:Class="Wheelhouse.Views.Sidebar.BrandPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:Wheelhouse.Controls"
+             xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:shell="clr-namespace:Wheelhouse.Shell"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Sidebar"
+             mc:Ignorable="d"
+             AutomationProperties.Name="Brand">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Wheelhouse;component/Controls/PanelStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="12,4,12,16">
+            <StackPanel x:Name="LogoSection" d:DataContext="{d:DesignInstance Type=panels:LogoPanelViewModel}">
+                <DockPanel Margin="0,8,0,0">
+                    <controls:IconButton DockPanel.Dock="Right" Glyph="{x:Static controls:Glyphs.Folder}" Help="Logo folder options"
+                                         VerticalAlignment="Center" controls:DropDown.OpensMenu="True">
+                        <controls:IconButton.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Show in File Explorer" Command="shell:EditorCommands.ShowLogoFolder" />
+                                <MenuItem Header="Choose Folder…" Command="shell:EditorCommands.ChooseLogoFolder" />
+                                <MenuItem Header="Reload" Command="shell:EditorCommands.ReloadLogos" />
+                            </ContextMenu>
+                        </controls:IconButton.ContextMenu>
+                    </controls:IconButton>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Logos" Style="{StaticResource PanelSectionTitle}" Margin="0" />
+                        <TextBlock Text="{Binding FolderTitle}" ToolTip="{Binding FolderPath}" Style="{StaticResource PanelCaption}"
+                                   Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Style="{StaticResource PanelCard}" Margin="0,10,0,0" Padding="12"
+                        Visibility="{Binding FolderMissing, Converter={StaticResource PanelVisible}}">
+                    <StackPanel>
+                        <TextBlock Text="Logo folder not found" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding FolderPath, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,6,0,0"
+                                 AutomationProperties.Name="Logo folder" />
+                        <Button Content="Choose Folder…" Command="shell:EditorCommands.ChooseLogoFolder" Style="{StaticResource PanelWideButton}"
+                                Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="No SVG or image files in this folder yet." Style="{StaticResource PanelCaption}" FontSize="13" Margin="0,10,0,0"
+                           Visibility="{Binding IsEmpty, Converter={StaticResource PanelVisible}}" />
+
+                <ItemsControl ItemsSource="{Binding Tiles}" Margin="-4,8,-4,0" Focusable="False" AutomationProperties.Name="Logos"
+                              KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type panels:LogoTile}">
+                            <Button Style="{StaticResource PanelTileButton}" Click="LogoClicked" ToolTip="{Binding Help}"
+                                    AutomationProperties.Name="{Binding Label}" local:SidebarDrag.FilePath="{Binding FilePath}">
+                                <StackPanel>
+                                    <Grid Height="74">
+                                        <Border CornerRadius="6" ClipToBounds="True">
+                                            <controls:Checkerboard CellSize="5" Opacity="0.5" />
+                                        </Border>
+                                        <controls:GlyphText Text="{x:Static controls:Glyphs.Logo}" FontSize="24" HorizontalAlignment="Center"
+                                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                            Visibility="{Binding Item.Thumbnail, Converter={StaticResource PanelVisibleWhenNull}}" />
+                                        <Image Source="{Binding Item.Thumbnail, Converter={StaticResource PanelSkiaImage}}" Margin="8"
+                                               Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Grid>
+                                    <DockPanel Margin="0,6,0,0" HorizontalAlignment="Center">
+                                        <Border DockPanel.Dock="Right" CornerRadius="3" Padding="3,1" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                Background="{DynamicResource SubtleFillColorTertiaryBrush}">
+                                            <TextBlock Text="{Binding Extension}" FontSize="9" FontWeight="Bold" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                                                   MaxHeight="34" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <Border Height="1" Margin="0,14,0,0" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+            <StackPanel x:Name="ColorSection" d:DataContext="{d:DesignInstance Type=panels:BrandColorsViewModel}">
+                <TextBlock Text="Brand colours" Style="{StaticResource PanelSectionTitle}" Margin="0,14,0,2" />
+                <TextBlock Text="Click to apply to the selection (or the background when nothing is selected)."
+                           Style="{StaticResource PanelCaption}" Margin="0,0,0,6" />
+                <controls:SwatchStrip Colors="{Binding Brand}" Command="{Binding ApplyCommand}" SwatchSize="24"
+                                      Menu="Pin" MenuCommand="{Binding PinCommand}" AutomationProperties.Name="Brand colours" Margin="-5,0,0,0" />
+
+                <StackPanel Visibility="{Binding HasDesignPalette, Converter={StaticResource PanelVisible}}">
+                    <TextBlock Text="This design" Style="{StaticResource PanelSubheading}" />
+                    <controls:SwatchStrip Colors="{Binding DesignPalette}" Command="{Binding ApplyCommand}" SwatchSize="24"
+                                          Menu="Remove" MenuCommand="{Binding RemoveCommand}" AutomationProperties.Name="This design's colours"
+                                          Margin="-5,0,0,0" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding HasInUse, Converter={StaticResource PanelVisible}}">
+                    <TextBlock Text="In use" Style="{StaticResource PanelSubheading}" />
+                    <controls:SwatchStrip Colors="{Binding InUse}" Command="{Binding ApplyCommand}" SwatchSize="24"
+                                          Menu="Pin" MenuCommand="{Binding PinCommand}" AutomationProperties.Name="Colours in use"
+                                          Margin="-5,0,0,0" />
+                </StackPanel>
+
+                <DockPanel Margin="0,12,0,0">
+                    <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddNewColorCommand}" MinWidth="64" MinHeight="36"
+                            ToolTip="Pin this colour to the design's palette" AutomationProperties.Name="Add colour to this design" />
+                    <controls:ColorWell DockPanel.Dock="Right" Color="{Binding NewColor}" AllowsOpacity="False" Title="New colour"
+                                        Margin="0,0,8,0" />
+                    <TextBlock Text="Add a colour" Style="{StaticResource PanelRowLabel}" />
+                </DockPanel>
+            </StackPanel>
+
+            <TextBlock Style="{StaticResource PanelCaption}" Margin="0,16,0,0"
+                       Text="Click a logo to add it, or drag it onto the canvas. SVG logos stay fully editable — recolour them in the inspector." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
