@@ -301,11 +301,12 @@ public class RenderTests
         using var reference = Renderer.MakeImage(design)!;
         using var expected = RenderVisualTests.Rgba(reference);
         var failures = 0;
-        Parallel.For(0, 8, _ =>
+        Parallel.For(0, 8, i =>
         {
             using var image = Renderer.MakeImage(design)!;
             using var bitmap = RenderVisualTests.Rgba(image);
             if (!bitmap.GetPixelSpan().SequenceEqual(expected.GetPixelSpan())) Interlocked.Increment(ref failures);
+            if (i % 2 == 0 && Renderer.MakePdf(design) is not { Length: > 1000 }) Interlocked.Increment(ref failures);
         });
         Assert.Equal(0, failures);
     }
