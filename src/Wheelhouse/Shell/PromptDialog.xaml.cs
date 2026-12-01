@@ -23,7 +23,9 @@ public partial class PromptDialog : Window
             int index = i;
             var button = new Button
             {
-                Content = answers[i],
+                // AccessText so "_Save" becomes an access key in every button style (the Fluent
+                // accent template doesn't recognise access keys on plain string content).
+                Content = new AccessText { Text = answers[i] },
                 MinWidth = 110,
                 MinHeight = 40,
                 Margin = new Thickness(8, 0, 0, 0),

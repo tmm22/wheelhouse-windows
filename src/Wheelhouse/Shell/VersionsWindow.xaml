@@ -45,8 +45,10 @@
                    Opacity="0.7" Text="No versions yet. One is kept each time you save." />
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button x:Name="RestoreButton" Content="_Restore" MinWidth="120" MinHeight="40" Click="Restore"
-                    Style="{DynamicResource AccentButtonStyle}" />
+            <Button x:Name="RestoreButton" MinWidth="120" MinHeight="40" Click="Restore"
+                    Style="{DynamicResource AccentButtonStyle}">
+                <AccessText Text="_Restore" />
+            </Button>
             <Button x:Name="OpenCopyButton" Content="_Open a Copy" MinWidth="120" MinHeight="40" Margin="8,0,0,0" Click="OpenCopy" />
             <Button Content="Close" MinWidth="120" MinHeight="40" Margin="8,0,0,0" IsCancel="True" />
         </StackPanel>

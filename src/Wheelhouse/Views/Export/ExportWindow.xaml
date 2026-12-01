@@ -156,9 +156,12 @@
                 <ProgressBar IsIndeterminate="True" Width="80" Height="4" Margin="0,0,10,0" AutomationProperties.Name="Exporting" />
                 <TextBlock x:Name="ExportingText" Text="Exporting…" />
             </StackPanel>
-            <Button x:Name="ExportButton" DockPanel.Dock="Right" Content="_Export…" MinWidth="120" MinHeight="40" Margin="8,0,0,0"
+            <!-- AccessText: the Fluent accent button template doesn't turn "_E" into an access key itself. -->
+            <Button x:Name="ExportButton" DockPanel.Dock="Right" MinWidth="120" MinHeight="40" Margin="8,0,0,0"
                     IsDefault="True" Style="{DynamicResource AccentButtonStyle}" Click="Export" IsEnabled="{Binding CanExport}"
-                    ToolTip="Choose where to save the file (Enter)" />
+                    ToolTip="Choose where to save the file (Enter)">
+                <AccessText Text="_Export…" />
+            </Button>
             <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Cancel" MinWidth="120" MinHeight="40" IsCancel="True"
                     IsEnabled="{Binding CanExport}" />
         </DockPanel>
