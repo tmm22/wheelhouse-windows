@@ -34,7 +34,11 @@ public class RenderFontTests
     [Fact]
     public void MissingFaceUsesTheClosestFaceOfTheFamily()
     {
-        Assert.Equal("Arial-BoldMT", FontResolver.Typeface(Text("Arial", "Arial-HeavyCondensedBold")).PostScriptName);
+        // A heavy weight that isn't installed resolves to the heaviest close face of the family: Arial
+        // Bold on macOS; on Windows, where DirectWrite lists Arial Black inside the Arial family, Arial Black.
+        var heavy = FontResolver.Typeface(Text("Arial", "Arial-HeavyCondensedBold"));
+        Assert.Contains(heavy.PostScriptName, new[] { "Arial-BoldMT", "Arial-Black" });
+        Assert.True(heavy.FontWeight >= 700, $"{heavy.PostScriptName} weight {heavy.FontWeight}");
         Assert.Equal("Georgia-Italic", FontResolver.Typeface(Text("Georgia", "Georgia-LightItalic")).PostScriptName);
         Assert.Equal("Georgia", FontResolver.Typeface(Text("Georgia", "")).PostScriptName);
     }

@@ -1,0 +1,8 @@
+# Same line endings on every platform: the test fixtures (SVG, metrics) are compared byte-for-byte
+# with the Mac version's output, and Windows tools handle LF fine.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.pdf binary
+*.onnx binary
+*.wheelhouse binary
