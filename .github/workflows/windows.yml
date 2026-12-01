@@ -42,12 +42,12 @@ jobs:
 
       - name: Test (core)
         shell: pwsh
-        run: dotnet test --project tests/Wheelhouse.Core.Tests -c Release --results-directory "$env:RUNNER_TEMP/test-results" --report-trx
+        run: dotnet test --project tests/Wheelhouse.Core.Tests -c Release --results-directory "$env:RUNNER_TEMP/test-results"
 
       - name: Test (editor)
         if: hashFiles('tests/Wheelhouse.Editor.Tests/*.csproj') != ''
         shell: pwsh
-        run: dotnet test --project tests/Wheelhouse.Editor.Tests -c Release --results-directory "$env:RUNNER_TEMP/test-results" --report-trx
+        run: dotnet test --project tests/Wheelhouse.Editor.Tests -c Release --results-directory "$env:RUNNER_TEMP/test-results"
 
       - name: Publish app (x64 and Arm64)
         if: hashFiles('src/Wheelhouse/Wheelhouse.csproj') != ''
