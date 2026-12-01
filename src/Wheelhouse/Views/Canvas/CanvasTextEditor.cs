@@ -1,0 +1,177 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Wheelhouse.Core;
+using Wheelhouse.Editor;
+using WpfTextAlignment = System.Windows.TextAlignment;
+
+namespace Wheelhouse.Views.Canvas;
+
+/// The text box laid over a text element while it is edited in place (the Mac's CanvasTextView).
+/// It sits exactly on the element, scaled with the zoom and turned with the element, in the
+/// element's font, size, weight, colour, alignment and line height; the canvas skips drawing the
+/// element meanwhile. Every keystroke goes into the design through the session. Escape,
+/// Ctrl+Enter and moving focus elsewhere finish editing and keep the text, as on the Mac.
+///
+/// WPF's text box can't show letter spacing, outlines or all-caps styling, so those appear again
+/// when editing ends (the Mac's editor doesn't show all-caps either).
+sealed class CanvasTextEditor
+{
+    readonly CanvasView _owner;
+    readonly Panel _layer;
+    bool _closing;
+
+    public CanvasTextEditor(CanvasView owner, CanvasTextSession session, Panel layer)
+    {
+        _owner = owner;
+        _layer = layer;
+        Session = session;
+        Box = new TextBox
+        {
+            AcceptsReturn = true,
+            AcceptsTab = false,
+            TextWrapping = TextWrapping.Wrap,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Template = (ControlTemplate)owner.FindResource("BareTextBox"),
+            FocusVisualStyle = null,
+            RenderTransformOrigin = new Point(0, 0),
+            Text = session.Text,
+        };
+        TextOptions.SetTextFormattingMode(Box, TextFormattingMode.Ideal);
+        AutomationProperties.SetName(Box, "Text being edited");
+        AutomationProperties.SetHelpText(Box, "Press Escape or Ctrl+Enter to finish editing.");
+        Box.TextChanged += (_, _) =>
+        {
+            if (!_closing) Session.SetText(Box.Text);
+        };
+        Box.PreviewKeyDown += PreviewKeyDown;
+        Box.LostKeyboardFocus += LostFocus;
+        session.CommitRequested += (_, _) =>
+        {
+            if (!_closing) Session.SetText(Box.Text);
+        };
+        System.Windows.Controls.Canvas.SetLeft(Box, 0);
+        System.Windows.Controls.Canvas.SetTop(Box, 0);
+        layer.Children.Add(Box);
+        Sync();
+    }
+
+    public CanvasTextSession Session { get; }
+
+    public TextBox Box { get; }
+
+    /// Places and styles the box from the element and the viewport (after any change to either).
+    public void Sync()
+    {
+        if (_closing || Session.Element is not { } element || Session.Content is not { } content) return;
+        var viewport = _owner.Controller.Viewport;
+        double width = Math.Max(1, element.Frame.Width), height = Math.Max(1, element.Frame.Height);
+        // The box can grow below the element if WPF wraps the text a little differently.
+        Box.Width = width;
+        Box.MinHeight = height;
+        var center = viewport.ToView(element.Center);
+        var matrix = Matrix.Identity;
+        matrix.Translate(-width / 2, -height / 2);
+        matrix.Scale(viewport.Zoom, viewport.Zoom);
+        matrix.Rotate(element.Rotation);
+        matrix.Translate(center.X, center.Y);
+        Box.RenderTransform = new MatrixTransform(matrix);
+        Box.Opacity = Math.Clamp(element.Opacity, 0.2, 1);
+
+        var typeface = FontResolver.Typeface(content);
+        var family = new FontFamily(typeface.FamilyName);
+        if (!Equals(Box.FontFamily, family)) Box.FontFamily = family;
+        Box.FontWeight = FontWeight.FromOpenTypeWeight(FontResolver.CssWeight(typeface));
+        Box.FontStyle = FontResolver.IsItalic(typeface) ? FontStyles.Italic : FontStyles.Normal;
+        Box.FontStretch = FontStretch.FromOpenTypeStretch(Math.Clamp(typeface.FontWidth, 1, 9));
+        Box.FontSize = Math.Max(1, content.FontSize);
+        var c = content.Color;
+        Box.Foreground = new SolidColorBrush(Color.FromArgb(Byte(c.Alpha), Byte(c.Red), Byte(c.Green), Byte(c.Blue)));
+        Box.TextAlignment = content.Alignment switch
+        {
+            Core.TextAlignment.Center => WpfTextAlignment.Center,
+            Core.TextAlignment.Right => WpfTextAlignment.Right,
+            Core.TextAlignment.Justified => WpfTextAlignment.Justify,
+            _ => WpfTextAlignment.Left,
+        };
+        TextBlock.SetLineStackingStrategy(Box, LineStackingStrategy.BlockLineHeight);
+        TextBlock.SetLineHeight(Box, Math.Max(1, FontResolver.NaturalLineHeight(content) * content.LineHeight));
+        var decorations = new TextDecorationCollection();
+        if (content.Underline) decorations.Add(TextDecorations.Underline);
+        if (content.Strikethrough) decorations.Add(TextDecorations.Strikethrough);
+        Box.TextDecorations = decorations;
+        var accent = _owner.Theme.Accent;
+        Box.CaretBrush = new SolidColorBrush(Color.FromArgb(accent.Alpha, accent.Red, accent.Green, accent.Blue));
+        Box.SelectionBrush = Box.CaretBrush;
+        Box.SelectionOpacity = 0.35;
+    }
+
+    static byte Byte(double component) => (byte)RGBAColor.Byte(component);
+
+    /// Gives the box keyboard focus now, or as soon as it is in the visual tree.
+    public void FocusWhenReady(bool selectAll = false)
+    {
+        if (_closing) return;
+        if (Box.IsLoaded && Box.Focus())
+        {
+            if (selectAll) Box.SelectAll();
+            return;
+        }
+        void Loaded(object sender, RoutedEventArgs e)
+        {
+            Box.Loaded -= Loaded;
+            if (_closing) return;
+            Box.Focus();
+            if (selectAll) Box.SelectAll();
+        }
+        Box.Loaded += Loaded;
+    }
+
+    void PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        bool finish = e.Key == Key.Escape || (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control));
+        if (!finish) return;
+        e.Handled = true;
+        Session.Finish();
+    }
+
+    /// Focus moving elsewhere finishes editing, except when the window is merely deactivated or
+    /// the text box's own context menu (Cut, Copy, Paste) opened.
+    void LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_closing || e.NewFocus is not DependencyObject next) return;
+        if (IsWithinBox(next)) return;
+        Session.Finish();
+    }
+
+    bool IsWithinBox(DependencyObject element)
+    {
+        for (DependencyObject? current = element; current is not null; current = Parent(current))
+        {
+            if (ReferenceEquals(current, Box)) return true;
+            if (current is ContextMenu menu && ReferenceEquals(menu.PlacementTarget, Box)) return true;
+        }
+        return false;
+    }
+
+    static DependencyObject? Parent(DependencyObject element) =>
+        (element is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(element) : null)
+        ?? LogicalTreeHelper.GetParent(element);
+
+    /// Removes the box (editing has ended).
+    public void Close()
+    {
+        if (_closing) return;
+        _closing = true;
+        Box.LostKeyboardFocus -= LostFocus;
+        _layer.Children.Remove(Box);
+    }
+}
