@@ -87,6 +87,9 @@ public sealed class CanvasController : IDisposable
     CanvasBadge? _badge;
     List<double> _snapXs = [];
     List<double> _snapYs = [];
+    /// Bounding boxes of the visible elements that aren't being moved.
+    List<RectD> _snapRects = [];
+    readonly List<SpacingMeasurement> _spacing = [];
     bool _dropHighlight;
     bool _spaceHeld;
     PointD _lastView;
@@ -163,6 +166,17 @@ public sealed class CanvasController : IDisposable
 
     /// Snapping guides to draw, in design coordinates.
     public IReadOnlyList<SnapGuide> Guides => _guides;
+
+    /// Distances shown while moving: from the selection to its nearest neighbours (or the artboard's
+    /// edges), and other gaps that match them. Design coordinates.
+    public IReadOnlyList<SpacingMeasurement> Spacing => _spacing;
+
+    /// The text on a spacing measurement, in the document's unit ("100 px").
+    public string SpacingLabel(SpacingMeasurement measurement)
+    {
+        var unit = Model.Unit;
+        return $"{Format(unit.FromPixels(measurement.Distance), unit)} {unit.Symbol()}";
+    }
 
     /// Marquee rectangle in design coordinates.
     public RectD? MarqueeRect => _marquee;
@@ -579,6 +593,7 @@ public sealed class CanvasController : IDisposable
     {
         _drag = null;
         _guides.Clear();
+        _spacing.Clear();
         _marquee = null;
         _badge = null;
         _liveIds = NoIds;
@@ -631,17 +646,37 @@ public sealed class CanvasController : IDisposable
                 bool snapping = Model.SnappingEnabled && !(control && !move.ControlLatched);
                 if (snapping)
                 {
-                    var moved = move.Bounds.OffsetBy(dx, dy);
+                    // Line up with an edge or centre, or make a gap match another (whichever is nearer).
                     double threshold = SnapDistance * px;
-                    if (!(shift && dx == 0) && CanvasGeometry.Snap([moved.MinX, moved.MidX, moved.MaxX], _snapXs, threshold) is { } sx)
+                    if (!(shift && dx == 0))
                     {
-                        dx += sx.Delta;
-                        _guides.Add(new SnapGuide(true, sx.Guide));
+                        var moved = move.Bounds.OffsetBy(dx, dy);
+                        var align = CanvasGeometry.Snap([moved.MinX, moved.MidX, moved.MaxX], _snapXs, threshold);
+                        var even = SpacingGuides.Snap(moved, _snapRects, horizontal: true, threshold);
+                        if (align is { } sx && (even is not { } ex || Math.Abs(sx.Delta) <= Math.Abs(ex)))
+                        {
+                            dx += sx.Delta;
+                            _guides.Add(new SnapGuide(true, sx.Guide));
+                        }
+                        else if (even is { } evenX)
+                        {
+                            dx += evenX;
+                        }
                     }
-                    if (!(shift && dy == 0) && CanvasGeometry.Snap([moved.MinY, moved.MidY, moved.MaxY], _snapYs, threshold) is { } sy)
+                    if (!(shift && dy == 0))
                     {
-                        dy += sy.Delta;
-                        _guides.Add(new SnapGuide(false, sy.Guide));
+                        var moved = move.Bounds.OffsetBy(dx, dy);
+                        var align = CanvasGeometry.Snap([moved.MinY, moved.MidY, moved.MaxY], _snapYs, threshold);
+                        var even = SpacingGuides.Snap(moved, _snapRects, horizontal: false, threshold);
+                        if (align is { } sy && (even is not { } ey || Math.Abs(sy.Delta) <= Math.Abs(ey)))
+                        {
+                            dy += sy.Delta;
+                            _guides.Add(new SnapGuide(false, sy.Guide));
+                        }
+                        else if (even is { } evenY)
+                        {
+                            dy += evenY;
+                        }
                     }
                 }
                 Model.UpdateInteraction(design =>
@@ -651,6 +686,8 @@ public sealed class CanvasController : IDisposable
                         if (design.FindElement(id) is { } element) element.Frame = frame.OffsetBy(dx, dy);
                     }
                 });
+                _spacing.Clear();
+                _spacing.AddRange(SpacingGuides.Measurements(move.Bounds.OffsetBy(dx, dy), _snapRects, Model.Design.Bounds, 0.5 * px));
                 var unit = Model.Unit;
                 _badge = new CanvasBadge($"{Format(unit.FromPixels(move.Bounds.MinX + dx), unit)}, {Format(unit.FromPixels(move.Bounds.MinY + dy), unit)}", viewPoint);
                 break;
@@ -740,12 +777,14 @@ public sealed class CanvasController : IDisposable
 
     static string Format(double value, MeasurementUnit unit) => NumberFormat.Format(value, unit.Decimals());
 
-    /// Edges and centres of the artboard and of every other visible element.
+    /// Edges and centres of the artboard and of every other visible element, and those elements' boxes
+    /// for spacing guides.
     void PrepareSnapTargets()
     {
         var art = Model.Design.Bounds;
         var xs = new List<double> { art.MinX, art.MidX, art.MaxX };
         var ys = new List<double> { art.MinY, art.MidY, art.MaxY };
+        var rects = new List<RectD>();
         var selection = Model.Selection;
         foreach (var element in Model.Design.Elements)
         {
@@ -753,9 +792,11 @@ public sealed class CanvasController : IDisposable
             var b = element.BoundingBox;
             xs.AddRange([b.MinX, b.MidX, b.MaxX]);
             ys.AddRange([b.MinY, b.MidY, b.MaxY]);
+            rects.Add(b);
         }
         _snapXs = xs;
         _snapYs = ys;
+        _snapRects = rects;
     }
 
     bool IsOutsideView(PointD viewPoint)

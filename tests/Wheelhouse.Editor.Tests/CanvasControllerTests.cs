@@ -337,6 +337,38 @@ public class CanvasDragTests
     }
 
     [Fact]
+    public void MovingShowsDistancesAndSnapsToMatchingGaps()
+    {
+        using var h = new CanvasHarness().AtActualSize();
+        h.Add(Make.Rect(140, 440, 160, 160));
+        h.Add(Make.Rect(400, 440, 160, 160));
+        var c = h.Add(Make.Rect(760, 440, 160, 160));
+        // 97 left takes the gap beside B to 103; the A–B gap is 100, so it snaps to that.
+        h.Drag(c.Center, new PointD(c.Center.X - 97, c.Center.Y), release: false);
+        Assert.Equal(660, h.E(c.Id).Frame.X, 1e-9);
+        var spacing = h.Canvas.Spacing;
+        Assert.Contains(new SpacingMeasurement(true, 560, 660, 520, SpacingKind.Neighbour), spacing);
+        Assert.Contains(new SpacingMeasurement(true, 300, 400, 520, SpacingKind.MatchingGap), spacing);
+        Assert.Contains(new SpacingMeasurement(true, 820, 1080, 520, SpacingKind.Edge), spacing);
+        Assert.Contains(new SpacingMeasurement(false, 0, 440, 740, SpacingKind.Edge), spacing);
+        Assert.Equal("100 px", h.Canvas.SpacingLabel(spacing.First(m => m.Kind == SpacingKind.Neighbour)));
+
+        // Ctrl turns snapping off; the distances still show, but the gaps no longer match.
+        h.Canvas.ModifiersChanged(CanvasModifiers.Control);
+        Assert.Equal(663, h.E(c.Id).Frame.X, 1e-9);
+        Assert.Contains(new SpacingMeasurement(true, 560, 663, 520, SpacingKind.Neighbour), h.Canvas.Spacing);
+        Assert.DoesNotContain(h.Canvas.Spacing, m => m.Kind == SpacingKind.MatchingGap);
+        h.Up(new PointD(c.Center.X - 97, c.Center.Y), CanvasModifiers.Control);
+        Assert.Empty(h.Canvas.Spacing);
+
+        // Resizing doesn't show them.
+        h.Click(h.E(c.Id).Center);
+        h.Drag(new PointD(823, 520), new PointD(850, 520), release: false);
+        Assert.Empty(h.Canvas.Spacing);
+        h.Up(new PointD(850, 520));
+    }
+
+    [Fact]
     public void ResizeKeepsProportionsByKindShiftInvertsAndAltResizesFromTheCentre()
     {
         using var h = new CanvasHarness().AtActualSize();

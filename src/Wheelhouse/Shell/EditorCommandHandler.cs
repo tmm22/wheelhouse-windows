@@ -255,6 +255,7 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         "• Double-click text to edit it in place. Esc or Ctrl+Enter finishes.\n" +
         "• Arrow keys nudge (Shift = 10 px). Tab steps through elements.\n" +
         "• Shift-drag keeps proportions or constrains movement. Ctrl-drag or Alt-drag duplicates. Press Ctrl while dragging to turn snapping off.\n" +
+        "• While you drag, distances to nearby elements appear. Gaps that match another gap snap into place, so things stay evenly spaced.\n" +
         "• Ctrl+mouse wheel or pinching zooms; the middle button or Space-drag moves the view.\n" +
         "• Remove Background works entirely on this PC. Double-click a photo to refine the cut-out.\n" +
         "• Files saved into your logo folder appear in the Brand panel automatically.\n" +

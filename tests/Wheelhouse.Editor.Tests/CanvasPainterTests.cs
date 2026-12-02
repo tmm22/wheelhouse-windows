@@ -104,6 +104,29 @@ public class CanvasPainterTests
     }
 
     [Fact]
+    public void MovingDrawsSpacingLinesAndLabels()
+    {
+        using var h = new CanvasHarness(realText: true).AtActualSize();
+        h.Add(Make.Rect(140, 440, 160, 160));
+        h.Add(Make.Rect(400, 440, 160, 160));
+        var c = h.Add(Make.Rect(760, 440, 160, 160));
+        using var painter = new CanvasPainter(h.Canvas);
+        h.Drag(c.Center, new PointD(c.Center.X - 97, c.Center.Y), release: false);
+        using var image = painter.Snapshot();
+        CanvasSnapshots.Save(image, "canvas-spacing@1x.png");
+        // The matching A–B gap: an orange line, with a dark label in the middle.
+        var line = PixelAtDesign(h, image, new PointD(310, 520));
+        Assert.True(line.Red > 180 && line.Green < 140, $"guide line expected, got {line}");
+        var labelRow = Enumerable.Range(330, 41).Select(x => PixelAtDesign(h, image, new PointD(x, 520))).ToList();
+        Assert.Contains(labelRow, p => p.Red < 80 && p.Green < 80 && p.Blue < 80);
+        // Nothing below the row (the view ends at design y 660).
+        AssertClose(SKColors.White, PixelAtDesign(h, image, new PointD(350, 640)));
+        h.Up(new PointD(c.Center.X - 97, c.Center.Y));
+        using var after = painter.Snapshot();
+        AssertClose(SKColors.White, PixelAtDesign(h, after, new PointD(310, 520)));
+    }
+
+    [Fact]
     public void LayeredDrawingDuringADragMatchesDrawingEverythingAtOnce()
     {
         var (h, _, text, star, _) = MakeScene(1);

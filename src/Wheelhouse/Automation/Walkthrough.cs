@@ -121,6 +121,7 @@ sealed class Walkthrough
                 await Step("nudge", KeyboardNudgeAsync);
                 await Step("text editing", TextEditingAsync);
                 await Step("copy and paste", CopyPasteAsync);
+                await Step("13 spacing guides", SpacingGuidesAsync);
             }
             await Step("Cut-out Studio session", CutoutSessionAsync, timeoutSeconds: 300);
             await Step("save and reload", SaveAndReloadAsync);
@@ -494,6 +495,48 @@ sealed class Walkthrough
         model.Redo();
         _log.Check("redo reapplies", moved is not null && E(star.Id)?.Frame == moved.Frame, () => $"{E(star.Id)?.Frame}");
         model.Undo();
+        await Pause(0.3);
+    }
+
+    /// Dragging a box close to an equal gap snaps to it and shows the distances (as on the Mac).
+    async Task SpacingGuidesAsync()
+    {
+        ResetCanvas();
+        var model = Model;
+        var controller = EditorCanvas!.Controller;
+        model.SnappingEnabled = true;
+        var boxes = new[] { 140.0, 400, 760 }
+            .Select(x => new Element(new RectD(x, 440, 160, 160), new ShapeContent(ShapeKind.Rectangle) { CornerRadius = 12 }))
+            .ToList();
+        model.Perform("Spacing test", design =>
+        {
+            design.Elements.Clear();
+            design.Elements.AddRange(boxes.Select(b => b.Copy()));
+        });
+        model.Selection = new HashSet<Guid> { boxes[2].Id };
+        var grab = controller.DesignToView(boxes[2].Center);
+        var release = controller.DesignToView(new PointD(boxes[2].Center.X - 97, boxes[2].Center.Y));
+        controller.PointerDown(grab, CanvasModifiers.None, 1, PointerKind.Mouse);
+        for (int i = 1; i <= 12; i++)
+        {
+            double t = i / 12.0;
+            controller.PointerMove(new PointD(grab.X + (release.X - grab.X) * t, grab.Y), CanvasModifiers.None, PointerKind.Mouse);
+        }
+        var spaced = E(boxes[2].Id)?.Frame;
+        _log.Check("drag snaps to an equal gap", spaced is { } f && Math.Abs(f.MinX - 660) < 0.01, () => $"{spaced}");
+        var spacing = controller.Spacing;
+        _log.Check("spacing shows matching gaps",
+                   spacing.Any(m => m.Kind == SpacingKind.MatchingGap && Math.Abs(m.Distance - 100) < 0.01) &&
+                   spacing.Any(m => m.Kind == SpacingKind.Neighbour && Math.Abs(m.Distance - 100) < 0.01),
+                   () => string.Join("; ", spacing.Select(m => $"{m.Kind} {m.Distance:0.##}")));
+        await Snapshot(_window, "13-spacing.png");
+        controller.PointerUp(release, CanvasModifiers.None, PointerKind.Mouse);
+        _log.Check("spacing clears after the drag", controller.Spacing.Count == 0, () => $"{controller.Spacing.Count} left");
+        model.Undo();
+        model.Undo();
+        _log.Check("undo removes spacing test", E(boxes[0].Id) is null && model.Design.Elements.Count > 0,
+                   () => $"{model.Design.Elements.Count} elements");
+        model.SnappingEnabled = false;
         await Pause(0.3);
     }
 

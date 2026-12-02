@@ -41,7 +41,7 @@ public sealed record CanvasTheme
 /// Draws the canvas: the pasteboard, the artboard with its shadow (and a checkerboard behind
 /// transparent designs), parts hanging off the artboard faded, the design itself through the shared
 /// <see cref="Renderer"/> (skipping text being edited in place), and the overlays: busy images,
-/// hover and selection outlines, handles, the rotate knob, snapping guides, the marquee, the drop
+/// hover and selection outlines, handles, the rotate knob, snapping and spacing guides, the marquee, the drop
 /// highlight and the measurement badge. A port of the Mac CanvasView's draw(_:).
 ///
 /// Overlays are drawn in view units so lines stay one pixel wide at every zoom. The design is
@@ -247,6 +247,36 @@ public sealed class CanvasPainter : IDisposable
                     float y = CrispLine(viewport.ToView(new PointD(0, guide.Position)).Y, 1);
                     canvas.DrawLine(0, y, (float)size.Width, y, paint);
                 }
+            }
+        }
+
+        // Spacing: how far the moving selection is from its neighbours, and other gaps that match.
+        if (_controller.Spacing.Count > 0)
+        {
+            using var paint = Stroke(Theme.Guide, 1);
+            const float tick = 4;
+            foreach (var measurement in _controller.Spacing)
+            {
+                var a = viewport.ToView(measurement.StartPoint);
+                var b = viewport.ToView(measurement.EndPoint);
+                if (measurement.IsHorizontal)
+                {
+                    float y = CrispLine(a.Y, 1), x1 = CrispLine(a.X, 1), x2 = CrispLine(b.X, 1);
+                    canvas.DrawLine(x1, y, x2, y, paint);
+                    canvas.DrawLine(x1, y - tick, x1, y + tick, paint);
+                    canvas.DrawLine(x2, y - tick, x2, y + tick, paint);
+                }
+                else
+                {
+                    float x = CrispLine(a.X, 1), y1 = CrispLine(a.Y, 1), y2 = CrispLine(b.Y, 1);
+                    canvas.DrawLine(x, y1, x, y2, paint);
+                    canvas.DrawLine(x - tick, y1, x + tick, y1, paint);
+                    canvas.DrawLine(x - tick, y2, x + tick, y2, paint);
+                }
+            }
+            foreach (var measurement in _controller.Spacing)
+            {
+                DrawLabel(canvas, _controller.SpacingLabel(measurement), viewport.ToView(measurement.MidPoint), centered: true);
             }
         }
 
