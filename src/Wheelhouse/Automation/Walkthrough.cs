@@ -122,6 +122,7 @@ sealed class Walkthrough
                 await Step("text editing", TextEditingAsync);
                 await Step("copy and paste", CopyPasteAsync);
                 await Step("13 spacing guides", SpacingGuidesAsync);
+                await Step("14 crop", CropOnCanvasAsync);
             }
             await Step("Cut-out Studio session", CutoutSessionAsync, timeoutSeconds: 300);
             await Step("save and reload", SaveAndReloadAsync);
@@ -459,6 +460,7 @@ sealed class Walkthrough
         var model = Model;
         EditorCanvas?.Controller.CancelDrag();
         model.EndTextEditing(commit: true);
+        model.EndCropping();
         model.CutoutElementId = null;
         model.IsExportSheetPresented = false;
     }
@@ -537,6 +539,69 @@ sealed class Walkthrough
         _log.Check("undo removes spacing test", E(boxes[0].Id) is null && model.Design.Elements.Count > 0,
                    () => $"{model.Design.Elements.Count} elements");
         model.SnappingEnabled = false;
+        await Pause(0.3);
+    }
+
+    /// Cropping on the canvas, as on the Mac: double-click the photo, drag the crop's edge, slide the
+    /// photo behind the crop, Enter finishes, and undo puts everything back.
+    async Task CropOnCanvasAsync()
+    {
+        ResetCanvas();
+        var model = Model;
+        var controller = EditorCanvas!.Controller;
+        if (ImageElement() is not { } photo || photo.Content is not ImageContent { } original)
+        {
+            _log.Fail("double-click starts cropping", "the demo design has no photo");
+            return;
+        }
+        model.DeselectAll();
+        var point = HitPoint(photo);
+        Click(point);
+        Click(point, clicks: 2);
+        _log.Check("double-click starts cropping", model.CroppingImageId == photo.Id,
+                   () => $"cropping {model.CroppingImageId?.ToString() ?? "nothing"}, Cut-out Studio {model.CutoutElementId?.ToString() ?? "closed"}");
+
+        PointD[] Corners(Element e)
+        {
+            var full = CropGeometry.Layout(e)!.Value.Image;
+            return [CropGeometry.ToDesign(new PointD(full.MinX, full.MinY), e), CropGeometry.ToDesign(new PointD(full.MaxX, full.MaxY), e)];
+        }
+        double w = photo.Frame.Width, h = photo.Frame.Height;
+        var edge = CropGeometry.ToDesign(new PointD(w, h / 2), photo);
+        Drag(edge, CropGeometry.ToDesign(new PointD(w * 0.75, h / 2), photo));
+        var cropped = E(photo.Id);
+        var after = (cropped?.Content as ImageContent)?.Crop ?? RectD.Null;
+        _log.Check("dragging the crop's edge crops",
+                   cropped is not null && Math.Abs(cropped.Frame.Width - w * 0.75) < 0.5 && Math.Abs(after.Width - original.Crop.Width * 0.75) < 0.01 &&
+                   Corners(cropped).Zip(Corners(photo)).All(c => c.First.DistanceTo(c.Second) < 0.5),
+                   () => $"{cropped?.Frame} crop {after}");
+        _log.Check("crop undo name", Undo.UndoActionName == "Crop", () => $"“{Undo.UndoActionName}”");
+        if (cropped is null) return;
+
+        // Slide the photo to the left behind the crop (held for the screenshot, with the thirds grid).
+        var grab = controller.DesignToView(cropped.Center);
+        var to = controller.DesignToView(CropGeometry.ToDesign(new PointD(cropped.Frame.Width / 2 - w / 8, h / 2), cropped));
+        controller.PointerDown(grab, CanvasModifiers.None, 1, PointerKind.Mouse);
+        for (int i = 1; i <= 12; i++)
+        {
+            double t = i / 12.0;
+            controller.PointerMove(new PointD(grab.X + (to.X - grab.X) * t, grab.Y + (to.Y - grab.Y) * t), CanvasModifiers.None, PointerKind.Mouse);
+        }
+        await Snapshot(_window, "14-crop.png");
+        controller.PointerUp(to, CanvasModifiers.None, PointerKind.Mouse);
+        var slid = E(photo.Id);
+        var slidCrop = (slid?.Content as ImageContent)?.Crop ?? RectD.Null;
+        _log.Check("dragging the photo slides it behind the crop", slid?.Frame == cropped.Frame && slidCrop.MinX > after.MinX + 0.05,
+                   () => $"{slid?.Frame} crop {slidCrop} vs {after}");
+
+        EditorCanvas.FocusCanvas();
+        bool handled = controller.KeyDown(CanvasKey.Enter, CanvasModifiers.None);
+        _log.Check("Enter finishes cropping", handled && model.CroppingImageId is null && model.Selection.SetEquals([photo.Id]),
+                   () => $"handled {handled}, cropping {model.CroppingImageId?.ToString() ?? "nothing"}, {Describe(model.Selection)}");
+        model.Undo();
+        model.Undo();
+        _log.Check("undo restores the crop", (E(photo.Id)?.Content as ImageContent)?.Crop == original.Crop && E(photo.Id)?.Frame == photo.Frame,
+                   () => $"{E(photo.Id)?.Frame} crop {(E(photo.Id)?.Content as ImageContent)?.Crop}");
         await Pause(0.3);
     }
 
@@ -894,6 +959,7 @@ sealed class Walkthrough
         if (_window is null) return;
         EditorCanvas?.Controller.CancelDrag();
         Model.EndTextEditing(commit: true);
+        Model.EndCropping();
     }
 
     /// The watchdog fired: the walkthrough is stuck somewhere. Logs it and ends the process.

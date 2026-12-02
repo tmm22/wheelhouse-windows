@@ -13,6 +13,7 @@ public static class Glyphs
     public const string Logo = "";
     public const string RemoveBackground = "";
     public const string CutoutStudio = "";
+    public const string Crop = "";
     public const string Arrange = "";
     public const string Zoom = "";
     public const string Export = "";

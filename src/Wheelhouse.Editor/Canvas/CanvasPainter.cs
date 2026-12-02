@@ -203,6 +203,9 @@ public sealed class CanvasPainter : IDisposable
         var selected = model.SelectedElements;
         foreach (var element in selected) StrokePolygon(canvas, ViewCorners(element), 1, accent);
 
+        // Crop mode replaces the selection handles of the image being cropped.
+        if (model.CroppingImage is { } cropping) DrawCrop(canvas, cropping, dragging: drag == CanvasDragKind.Crop);
+
         if ((drag is CanvasDragKind.None or CanvasDragKind.Pending) && _controller.Chrome() is { } chrome)
         {
             if (chrome.IsGroup)
@@ -297,6 +300,112 @@ public sealed class CanvasPainter : IDisposable
         }
 
         if (_controller.Badge is { } badge) DrawLabel(canvas, badge.Text, badge.ViewPoint, centered: false);
+    }
+
+    // MARK: - Crop mode
+
+    /// The whole picture faded outside the crop, its dashed outline and round corner handles (to
+    /// scale it), and the crop with corner brackets and edge bars, plus a rule-of-thirds grid while
+    /// dragging. The Mac's drawCrop.
+    void DrawCrop(SKCanvas canvas, Element element, bool dragging)
+    {
+        if (CropGeometry.Layout(element) is not { } layout) return;
+        var viewport = _controller.Viewport;
+        var model = _controller.Model;
+        var metrics = _controller.Metrics;
+        var accent = Theme.Accent;
+        var crop = layout.Crop;
+        var full = layout.Image;
+        float px = (float)viewport.OnePixel;
+        var designToView = viewport.DesignToView.ToSKMatrix();
+        var boxToView = CanvasGeometry.BoxTransform(element).Concat(viewport.DesignToView).ToSKMatrix();
+
+        // The whole picture, faded, outside the crop.
+        var ghost = element.Copy();
+        var center = CropGeometry.ToDesign(new PointD(full.MidX, full.MidY), element);
+        ghost.Frame = new RectD(center.X - full.Width / 2, center.Y - full.Height / 2, full.Width, full.Height);
+        if (ghost.Content is ImageContent ghostImage)
+        {
+            ghostImage.Crop = RectD.Unit;
+            ghostImage.CornerRadius = 0;
+        }
+        ghost.Shadow = null;
+        ghost.Opacity = 1;
+        canvas.Save();
+        canvas.Concat(designToView);
+        using (var hole = Polygon(element.Corners)) canvas.ClipPath(hole, SKClipOperation.Difference, antialias: true);
+        using (var fade = new SKPaint { Color = SKColors.Black.WithAlpha((byte)Math.Round(0.45 * 255)) })
+        {
+            canvas.SaveLayer(ghost.BoundingBox.InsetBy(-2, -2).ToSKRect(), fade);
+            Renderer.Draw(ghost, model.Design.Assets, canvas, new RenderOptions { MaxImagePixelSize = MaxImagePixelSize });
+            canvas.Restore();
+        }
+        canvas.Restore();
+
+        // Outline of the whole picture, and the crop, in the element's own (rotated) space.
+        canvas.Save();
+        canvas.Concat(boxToView);
+        using (var dashed = Stroke(accent, px))
+        {
+            using var dash = SKPathEffect.CreateDash([4 * px, 3 * px], 0);
+            dashed.PathEffect = dash;
+            canvas.DrawRect(full.ToSKRect(), dashed);
+        }
+        using (var outline = Stroke(accent, 1.5f * px))
+        {
+            canvas.DrawRect(crop.ToSKRect(), outline);
+        }
+        if (dragging)
+        {
+            using var grid = Stroke(Theme.HandleFill.WithAlpha((byte)Math.Round(0.8 * 255)), px);
+            for (int i = 1; i <= 2; i++)
+            {
+                float x = (float)(crop.MinX + crop.Width * i / 3), y = (float)(crop.MinY + crop.Height * i / 3);
+                canvas.DrawLine(x, (float)crop.MinY, x, (float)crop.MaxY, grid);
+                canvas.DrawLine((float)crop.MinX, y, (float)crop.MaxX, y, grid);
+            }
+        }
+        canvas.Restore();
+
+        // Round handles on the picture's corners scale it; edge bars (freeform only) crop.
+        PointD ToView(PointD local) => viewport.ToView(CropGeometry.ToDesign(local, element));
+        foreach (var corner in CropGeometry.Corners)
+        {
+            DrawKnob(canvas, ToView(CropGeometry.HandlePoint(corner, full)).ToSKPoint(), (float)metrics.CornerRadius);
+        }
+        if (model.CropAspect == CropAspect.Free)
+        {
+            foreach (var side in new[] { Handle.Top, Handle.Right, Handle.Bottom, Handle.Left })
+            {
+                DrawSideBar(canvas, ToView(CropGeometry.HandlePoint(side, crop)).ToSKPoint(), (float)element.Rotation,
+                            side.Signs().X != 0, metrics);
+            }
+        }
+
+        // Corner brackets on the crop.
+        canvas.Save();
+        canvas.Concat(boxToView);
+        float arm = (float)Math.Min(16 * px, Math.Min(crop.Width / 3, crop.Height / 3));
+        using (var builder = new SKPathBuilder())
+        {
+            foreach (var corner in CropGeometry.Corners)
+            {
+                var s = corner.Signs();
+                var p = CropGeometry.HandlePoint(corner, crop).ToSKPoint();
+                builder.MoveTo(p.X - (float)s.X * arm, p.Y);
+                builder.LineTo(p);
+                builder.LineTo(p.X, p.Y - (float)s.Y * arm);
+            }
+            using var brackets = builder.Detach();
+            foreach (var (width, color) in new[] { (6 * px, accent), (4 * px, Theme.HandleFill) })
+            {
+                using var paint = Stroke(color, width);
+                paint.StrokeCap = SKStrokeCap.Square;
+                paint.StrokeJoin = SKStrokeJoin.Miter;
+                canvas.DrawPath(brackets, paint);
+            }
+        }
+        canvas.Restore();
     }
 
     /// The element's (rotated, unflipped) box in view coordinates.

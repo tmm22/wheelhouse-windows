@@ -107,8 +107,9 @@
             </MenuItem>
 
             <MenuItem Header="I_mage">
+                <MenuItem Header="{Binding CropTitle}" HeaderStringFormat="_{0}" Command="shell:EditorCommands.Crop" />
                 <MenuItem Header="_Remove Background" Command="shell:EditorCommands.RemoveBackground" />
-                <MenuItem Header="_Cut-out Studio…" Command="shell:EditorCommands.CutoutStudio" />
+                <MenuItem Header="C_ut-out Studio…" Command="shell:EditorCommands.CutoutStudio" />
                 <MenuItem Header="Restore _Original Background" Command="shell:EditorCommands.RestoreOriginalBackground" />
                 <Separator />
                 <MenuItem Header="Re_place Image…" Command="shell:EditorCommands.ReplaceImage" />
@@ -199,6 +200,13 @@
                     </StackPanel>
                 </Button>
                 <Separator />
+                <Button Command="shell:EditorCommands.Crop" ToolTip="Crop the selected image on the canvas (Ctrl+Shift+X)"
+                        AutomationProperties.Name="Crop" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="{x:Static controls:Glyphs.Crop}" />
+                        <TextBlock Style="{StaticResource ToolbarLabel}" Text="Crop" />
+                    </StackPanel>
+                </Button>
                 <Button Command="shell:EditorCommands.RemoveBackground" ToolTip="Remove the background of the selected image (on this PC) (Ctrl+Shift+B)"
                         AutomationProperties.Name="Remove Background" MinWidth="64" MinHeight="52" ToolTipService.ShowOnDisabled="True">
                     <StackPanel>

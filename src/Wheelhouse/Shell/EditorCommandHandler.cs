@@ -106,6 +106,24 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         }, p => p is Nudge && HasUnlockedSelection);
 
         // Image
+        Do(EditorCommands.Crop, () =>
+        {
+            if (Model.CroppingImageId is not null)
+            {
+                Model.EndCropping();
+            }
+            else if (Model.SingleSelection is { } element && EditorModel.CanCrop(element))
+            {
+                Model.BeginCropping(element.Id);
+            }
+            else
+            {
+                Model.ShowToast("Select a photo or image first");
+                return;
+            }
+            // Enter, Escape and the arrow keys act on the crop from the canvas.
+            Model.CanvasCommands.FocusCanvas?.Invoke();
+        }, () => Model.CroppingImageId is not null || EditorModel.CanCrop(Model.SingleSelection));
         Do(EditorCommands.RemoveBackground, () =>
         {
             if (SingleImage is { } image) _ = Model.RemoveBackgroundQuicklyAsync(image.Id);
@@ -257,7 +275,8 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         "• Shift-drag keeps proportions or constrains movement. Ctrl-drag or Alt-drag duplicates. Press Ctrl while dragging to turn snapping off.\n" +
         "• While you drag, distances to nearby elements appear. Gaps that match another gap snap into place, so things stay evenly spaced.\n" +
         "• Ctrl+mouse wheel or pinching zooms; the middle button or Space-drag moves the view.\n" +
-        "• Remove Background works entirely on this PC. Double-click a photo to refine the cut-out.\n" +
+        "• Double-click a photo (or press Enter or Ctrl+Shift+X) to crop it: drag the corners or edges, drag the photo to move it, and press Enter when done.\n" +
+        "• Remove Background works entirely on this PC. Refine a cut-out in Cut-out Studio (Ctrl+Alt+B).\n" +
         "• Files saved into your logo folder appear in the Brand panel automatically.\n" +
         "• Every action is in the menus: press Alt to reach them from the keyboard.",
         "Wheelhouse tips", MessageBoxButton.OK, MessageBoxImage.Information);

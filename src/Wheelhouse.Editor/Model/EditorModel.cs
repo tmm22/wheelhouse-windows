@@ -81,6 +81,8 @@ public sealed partial class EditorModel : ObservableObject
             var next = new HashSet<Guid>(value);
             if (next.SetEquals(_selection)) return;
             _selection = next;
+            // Crop mode belongs to one selected image.
+            if (_croppingImageId is { } cropping && !(next.Count == 1 && next.Contains(cropping))) CroppingImageId = null;
             OnPropertyChanged();
             NotifySelectionDerived();
         }
@@ -339,6 +341,7 @@ public sealed partial class EditorModel : ObservableObject
         OnPropertyChanged(nameof(Unit));
         OnPropertyChanged(nameof(ColorsInUse));
         NotifySelectionDerived();
+        EndCroppingIfGone();
         DesignChanged?.Invoke(this, EventArgs.Empty);
     }
 

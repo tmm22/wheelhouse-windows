@@ -368,6 +368,17 @@ public sealed class ImageInspectorViewModel : ElementInspectorViewModel
         OpenCutoutStudioCommand = new RelayCommand(() => WithId(id => Model.CutoutElementId = id));
         RestoreOriginalCommand = new RelayCommand(() => WithId(Model.RestoreOriginalImage));
         ResetCropCommand = new RelayCommand(() => WithId(Model.ResetCrop));
+        CropOnCanvasCommand = new RelayCommand(() => WithId(id =>
+        {
+            Model.BeginCropping(id);
+            // Enter, Escape and the arrow keys act on the crop from the canvas.
+            Model.CanvasCommands.FocusCanvas?.Invoke();
+        }));
+        DoneCroppingCommand = new RelayCommand(() =>
+        {
+            Model.EndCropping();
+            Model.CanvasCommands.FocusCanvas?.Invoke();
+        });
     }
 
     ImageContent? Image => Element?.Content as ImageContent;
@@ -376,6 +387,37 @@ public sealed class ImageInspectorViewModel : ElementInspectorViewModel
     public ICommand OpenCutoutStudioCommand { get; }
     public ICommand RestoreOriginalCommand { get; }
     public ICommand ResetCropCommand { get; }
+    /// Starts cropping on the canvas (the Mac's "Crop on Canvas").
+    public ICommand CropOnCanvasCommand { get; }
+    public ICommand DoneCroppingCommand { get; }
+
+    /// Aspect ratios offered while cropping.
+    public static IReadOnlyList<Choice<CropAspect>> CropAspects { get; } =
+        CropAspectExtensions.AllCases.Select(a => new Choice<CropAspect>(a, a.DisplayName())).ToList();
+
+    /// What the crop controls do, shown while cropping.
+    public static string CropHint =>
+        "Drag the corners or edges to crop. Drag the photo to move it behind the crop, or its round corner handles to resize it. Arrow keys move it too.";
+
+    /// This image is being cropped on the canvas.
+    public bool IsCropping => Element is { } element && Model.CroppingImageId == element.Id;
+    public bool IsNotCropping => !IsCropping;
+
+    /// Locked (or hidden) images can't be cropped on the canvas.
+    public bool CanCropOnCanvas => EditorModel.CanCrop(Element);
+
+    /// The aspect ratio the crop keeps; choosing one fits the largest crop of that shape.
+    public CropAspect CropAspect
+    {
+        get => Model.CropAspect;
+        set
+        {
+            if (IsCropping) Model.SetCropAspect(value);
+        }
+    }
+
+    /// "Reset Crop" under the sliders; while cropping, "Reset" sits next to "Done" instead.
+    public bool ShowResetCrop => IsCropped && !IsCropping;
 
     /// Background removal is running for this image.
     public bool IsBusy => Element is { } element && Model.BusyElementIds.Contains(element.Id);

@@ -25,6 +25,7 @@ The feature set is the same. Where macOS and Windows do things differently, Whee
 | Mac | Windows |
 | --- | --- |
 | ⌘ shortcuts | Ctrl shortcuts (Ctrl+Y or Ctrl+Shift+Z to redo). Ctrl+Alt shortcuts give way while you type in a text field, so AltGr characters (@, €, { …) type normally |
+| ⌘K or Return to crop a photo on the canvas | Ctrl+Shift+X or Enter (double-clicking the photo works on both) |
 | Option-drag to duplicate | Alt-drag, or Ctrl-drag once the pointer has moved 8 pixels (Ctrl-click also adds to the selection, so a shaky click doesn't make a copy) |
 | Autosave and Versions | Autosave with crash recovery, and **File ▸ Browse Versions…** for earlier saves. Signing out or restarting Windows keeps unsaved designs for the next launch (Windows first offers to go back and save them) |
 | Windows reopen when the app starts | The designs that were open reopen when Wheelhouse starts without a file (turn off in Settings) |

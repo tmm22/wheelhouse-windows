@@ -661,7 +661,7 @@ public class CanvasTextEditingTests
     }
 
     [Fact]
-    public void LockedTextIsNotEditedAndImagesOpenTheCutoutStudio()
+    public void LockedTextIsNotEditedAndDoubleClickingAnImageCropsIt()
     {
         using var h = new CanvasHarness().AtActualSize();
         var text = h.Add(Make.Text("Locked"));
@@ -674,7 +674,9 @@ public class CanvasTextEditingTests
         var image = h.Add(Make.Image(Guid.NewGuid(), 500, 500));
         h.Click(image.Center);
         h.Click(image.Center, clicks: 2);
-        Assert.Equal(image.Id, h.Model.CutoutElementId);
+        // As in Canva (and on the Mac): Cut-out Studio stays in the inspector and the Image menu.
+        Assert.Equal(image.Id, h.Model.CroppingImageId);
+        Assert.Null(h.Model.CutoutElementId);
         Assert.Equal([image.Id], h.Model.Selection);
     }
 
@@ -712,8 +714,9 @@ public class CanvasMenuAndDropTests
         Assert.All(forText.Where(i => i.Title == "-"), i => Assert.True(i.IsSeparator));
 
         var forImage = h.Canvas.ContextMenu(h.V(image.Center));
-        Assert.Equal(CanvasMenuCommand.RemoveBackground, forImage[0].Command);
-        Assert.Equal(CanvasMenuCommand.OpenCutoutStudio, forImage[1].Command);
+        Assert.Equal(CanvasMenuCommand.Crop, forImage[0].Command);
+        Assert.Equal(CanvasMenuCommand.RemoveBackground, forImage[1].Command);
+        Assert.Equal(CanvasMenuCommand.OpenCutoutStudio, forImage[2].Command);
 
         // Right-clicking inside the current selection keeps it.
         h.Model.Selection = new HashSet<Guid> { text.Id, image.Id };

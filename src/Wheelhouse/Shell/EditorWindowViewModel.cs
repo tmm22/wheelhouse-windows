@@ -48,6 +48,9 @@ public sealed class EditorWindowViewModel : ObservableObject
     /// "Lock" or "Unlock", following the selection.
     public string LockTitle => Model.IsSelectionLocked ? "Unlock" : "Lock";
 
+    /// "Crop", or "Done Cropping" while an image is being cropped on the canvas.
+    public string CropTitle => Model.CroppingImageId is not null ? "Done Cropping" : "Crop";
+
     /// Artboard size in the design's unit, e.g. "210 × 297 mm".
     public string CanvasSizeText
     {
@@ -87,6 +90,9 @@ public sealed class EditorWindowViewModel : ObservableObject
             case nameof(EditorModel.Selection):
                 OnPropertyChanged(nameof(SelectionText));
                 OnPropertyChanged(nameof(LockTitle));
+                break;
+            case nameof(EditorModel.CroppingImageId):
+                OnPropertyChanged(nameof(CropTitle));
                 break;
         }
     }

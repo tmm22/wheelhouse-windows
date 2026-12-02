@@ -267,8 +267,6 @@ public sealed partial class EditorModel
         image.Crop = crop;
     }, coalesce: "crop");
 
-    public void ResetCrop(Guid id) => SetCrop(id, RectD.Unit);
-
     /// The amount cropped from one edge (0…1), as the inspector's crop sliders show it.
     public static double CropAmount(RectD crop, CropEdge edge) => edge switch
     {

@@ -39,12 +39,32 @@
             </StackPanel>
         </Border>
 
-        <TextBlock Text="Image" Style="{StaticResource PanelSectionTitle}" />
+        <TextBlock Text="Crop" Style="{StaticResource PanelSectionTitle}" />
         <Border Style="{StaticResource PanelCard}">
             <StackPanel>
-                <controls:ValueSlider Label="Corner radius" Value="{Binding CornerRadius}" Minimum="0" Maximum="{Binding MaxCornerRadius}" />
+                <!-- Crop on the canvas, as in Canva (also a double-click on the photo, Enter or Ctrl+Shift+X). -->
+                <controls:ToolButton Title="Crop on Canvas" Glyph="{x:Static controls:Glyphs.Crop}" Margin="0,4,0,0"
+                                     Command="{Binding CropOnCanvasCommand}" IsEnabled="{Binding CanCropOnCanvas}"
+                                     ToolTip="Or double-click the photo (Ctrl+Shift+X)"
+                                     Visibility="{Binding IsNotCropping, Converter={StaticResource PanelVisible}}" />
+                <StackPanel Visibility="{Binding IsCropping, Converter={StaticResource PanelVisible}}">
+                    <DockPanel Margin="0,4,0,0">
+                        <TextBlock Text="Aspect ratio" Style="{StaticResource PanelRowLabel}" />
+                        <ComboBox ItemsSource="{x:Static panels:ImageInspectorViewModel.CropAspects}" DisplayMemberPath="Title"
+                                  SelectedValuePath="Value" SelectedValue="{Binding CropAspect}" Style="{StaticResource PanelComboBox}"
+                                  AutomationProperties.Name="Aspect ratio" />
+                    </DockPanel>
+                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                        <Button Content="Reset" Command="{Binding ResetCropCommand}" Style="{StaticResource PanelWideButton}"
+                                controls:FocusKeeper.MovesFocusOn="True" Margin="0,0,4,0"
+                                AutomationProperties.Name="Reset crop" ToolTip="Show the whole photo again" />
+                        <Button Content="Done" Command="{Binding DoneCroppingCommand}" Style="{StaticResource PanelWideButton}"
+                                Margin="4,0,0,0" AutomationProperties.Name="Done cropping" ToolTip="Finish cropping (Enter)" />
+                    </UniformGrid>
+                    <TextBlock Text="{x:Static panels:ImageInspectorViewModel.CropHint}" Style="{StaticResource PanelCaption}" Margin="0,8,0,2" />
+                </StackPanel>
                 <controls:ValueSlider Label="Crop left" Value="{Binding CropLeft}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
-                                      Display="{x:Static local:InspectorFormats.Percent}" />
+                                      Display="{x:Static local:InspectorFormats.Percent}" Margin="0,6,0,0" />
                 <controls:ValueSlider Label="Crop right" Value="{Binding CropRight}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
                                       Display="{x:Static local:InspectorFormats.Percent}" />
                 <controls:ValueSlider Label="Crop top" Value="{Binding CropTop}" Minimum="0" Maximum="{x:Static panels:ImageInspectorViewModel.MaxCrop}"
@@ -53,7 +73,14 @@
                                       Display="{x:Static local:InspectorFormats.Percent}" />
                 <Button Content="Reset Crop" Command="{Binding ResetCropCommand}" Style="{StaticResource PanelWideButton}"
                         controls:FocusKeeper.MovesFocusOn="True"
-                        Visibility="{Binding IsCropped, Converter={StaticResource PanelVisible}}" />
+                        Visibility="{Binding ShowResetCrop, Converter={StaticResource PanelVisible}}" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Image" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <controls:ValueSlider Label="Corner radius" Value="{Binding CornerRadius}" Minimum="0" Maximum="{Binding MaxCornerRadius}" />
                 <Button Content="Replace Image…" Command="shell:EditorCommands.ReplaceImage" Style="{StaticResource PanelWideButton}" Margin="0,8,0,0" />
                 <DockPanel Margin="0,10,0,4">
                     <TextBlock Text="Pixels" Style="{StaticResource PanelRowLabel}" />

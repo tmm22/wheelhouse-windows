@@ -271,6 +271,8 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
             case nameof(EditorModel.Selection):
             case nameof(EditorModel.EditingTextId):
             case nameof(EditorModel.BusyElementIds):
+            case nameof(EditorModel.CroppingImageId):
+            case nameof(EditorModel.CropAspect):
                 Refresh();
                 break;
         }

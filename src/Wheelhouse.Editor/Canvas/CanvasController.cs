@@ -14,6 +14,27 @@ public enum CanvasDragKind
     Rotate,
     Marquee,
     Pan,
+    /// Cropping an image on the canvas: a crop edge or corner, the picture's corner, or the picture itself.
+    Crop,
+}
+
+/// What a press does in crop mode.
+public enum CropHitKind
+{
+    /// Moves a corner or edge of the crop.
+    Resize,
+    /// Scales the picture from one of its corners.
+    Scale,
+    /// Slides the picture behind the crop.
+    Pan,
+}
+
+/// A grabbable part of the crop chrome (see <see cref="CanvasController.CropHitAt"/>).
+public readonly record struct CropHit(CropHitKind Kind, Handle Handle)
+{
+    public static CropHit Resize(Handle handle) => new(CropHitKind.Resize, handle);
+    public static CropHit Scale(Handle corner) => new(CropHitKind.Scale, corner);
+    public static CropHit Pan => new(CropHitKind.Pan, default);
 }
 
 /// A grabbable part of the selection chrome: a resize handle, or the rotate knob.
@@ -75,6 +96,9 @@ public sealed class CanvasController : IDisposable
         public bool Started { get; set; }
     }
     sealed record PanDrag(PointD StartView, PointD StartOrigin) : DragState;
+    /// Cropping: <paramref name="Start"/> is in the element's own space, <paramref name="Layout"/>
+    /// is the crop when the drag began.
+    sealed record CropDrag(CropHit Hit, PointD Start, Element Original, CropLayout Layout) : DragState;
 
     readonly Action _zoomToFit, _zoomIn, _zoomOut, _commitText;
     readonly Action<double> _zoomTo;
@@ -158,6 +182,7 @@ public sealed class CanvasController : IDisposable
         RotateDrag => CanvasDragKind.Rotate,
         MarqueeDrag => CanvasDragKind.Marquee,
         PanDrag => CanvasDragKind.Pan,
+        CropDrag => CanvasDragKind.Crop,
         _ => CanvasDragKind.None,
     };
 
@@ -230,7 +255,7 @@ public sealed class CanvasController : IDisposable
     /// Whether the pointer is outside the view during a drag, so the host should keep calling
     /// <see cref="Autoscroll"/> on a timer.
     public bool WantsAutoscroll =>
-        _drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag && _hasLastView && IsOutsideView(_lastView);
+        _drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag or CropDrag && _hasLastView && IsOutsideView(_lastView);
 
     // MARK: - Coordinates and geometry (also used by the automated walkthrough)
 
@@ -248,6 +273,8 @@ public sealed class CanvasController : IDisposable
         {
             var element = selected[0];
             if (element.Id == Model.EditingTextId) return null;
+            // The image being cropped shows the crop's own handles instead (see CropHitAt).
+            if (element.Id == Model.CroppingImage?.Id) return null;
             if (element.IsLocked) return new SelectionChrome(selected, false, element.BoundingBox, [], element.Rotation, null, null, element);
             var t = CanvasGeometry.BoxTransform(element);
             var handles = CanvasGeometry.Handles(element)
@@ -335,6 +362,50 @@ public sealed class CanvasController : IDisposable
         return best;
     }
 
+    /// What a press at a design point does in crop mode: the crop's corners first, then its edges
+    /// (freeform only), the picture's round corner handles (to scale it), and anywhere on the picture
+    /// to slide it. Null outside the picture, or when nothing is being cropped. Where targets
+    /// overlap, the nearest corner wins.
+    public CropHit? CropHitAt(PointD designPoint, PointerKind? kind = null)
+    {
+        if (Model.CroppingImage is not { } element || CropGeometry.Layout(element) is not { } layout) return null;
+        var metrics = HandleMetrics.For(kind ?? _pointerKind);
+        double px = Viewport.OnePixel;
+        // The Mac's 10-point corner radius and 6-point edge band, at Windows' (larger) handle sizes.
+        double radius = metrics.HitRadius * px, band = 2 * metrics.Tolerance * px;
+        var local = CropGeometry.ToLocal(designPoint, element);
+        var crop = layout.Crop;
+        var full = layout.Image;
+
+        Handle? Nearest(RectD rect)
+        {
+            Handle? best = null;
+            double bestDistance = double.MaxValue;
+            foreach (var corner in CropGeometry.Corners)
+            {
+                double d = CropGeometry.HandlePoint(corner, rect).DistanceTo(local);
+                if (d <= radius && d < bestDistance)
+                {
+                    best = corner;
+                    bestDistance = d;
+                }
+            }
+            return best;
+        }
+
+        if (Nearest(crop) is { } cropCorner) return CropHit.Resize(cropCorner);
+        if (Model.CropAspect == CropAspect.Free)
+        {
+            bool alongX = local.X > crop.MinX && local.X < crop.MaxX, alongY = local.Y > crop.MinY && local.Y < crop.MaxY;
+            if (alongY && Math.Abs(local.X - crop.MinX) <= band) return CropHit.Resize(Handle.Left);
+            if (alongY && Math.Abs(local.X - crop.MaxX) <= band) return CropHit.Resize(Handle.Right);
+            if (alongX && Math.Abs(local.Y - crop.MinY) <= band) return CropHit.Resize(Handle.Top);
+            if (alongX && Math.Abs(local.Y - crop.MaxY) <= band) return CropHit.Resize(Handle.Bottom);
+        }
+        if (Nearest(full) is { } imageCorner) return CropHit.Scale(imageCorner);
+        return full.Contains(local) ? CropHit.Pan : null;
+    }
+
     /// Where a handle of the selection is, in design coordinates (null if it isn't shown).
     public PointD? HandlePoint(Handle handle) =>
         Chrome()?.Handles.Where(h => h.Handle == handle).Select(h => (PointD?)h.Point).FirstOrDefault();
@@ -363,6 +434,27 @@ public sealed class CanvasController : IDisposable
         // Clicking the canvas finishes in-place text editing (the Mac's text view resigning first responder).
         _textSession?.Finish();
 
+        // Crop mode: the crop's handles, the picture's corners and the picture itself; a double-click
+        // on them or a click anywhere else finishes.
+        if (Model.CroppingImage is { } cropping && CropGeometry.Layout(cropping) is { } layout)
+        {
+            if (CropHitAt(p, kind) is { } cropHit)
+            {
+                if (clickCount >= 2)
+                {
+                    Model.EndCropping();
+                    return;
+                }
+                Model.BeginInteraction();
+                _drag = new CropDrag(cropHit, CropGeometry.ToLocal(p, cropping), cropping, layout);
+                _liveIds = new HashSet<Guid> { cropping.Id };
+                UpdateCursor();
+                Invalidate();
+                return;
+            }
+            Model.EndCropping();
+        }
+
         bool extending = modifiers.HasFlag(CanvasModifiers.Shift) || modifiers.HasFlag(CanvasModifiers.Control);
 
         if (clickCount == 2 && ElementAt(p, kind) is { } target)
@@ -372,10 +464,12 @@ public sealed class CanvasController : IDisposable
                 Model.BeginTextEditing(target.Id);
                 return;
             }
+            // Double-clicking a photo crops it, as in Canva (Cut-out Studio is in the inspector and
+            // the Image menu).
             if (target.Kind == ElementKind.Image)
             {
-                Model.Select(target.Id);
-                Model.CutoutElementId = target.Id;
+                if (EditorModel.CanCrop(target)) Model.BeginCropping(target.Id);
+                else Model.Select(target.Id);
                 return;
             }
         }
@@ -470,6 +564,10 @@ public sealed class CanvasController : IDisposable
                 Model.EndInteraction("Rotate");
                 AnnounceGeometry("Rotated");
                 break;
+            case CropDrag:
+                Model.EndInteraction("Crop");
+                AnnounceGeometry("Cropped");
+                break;
             case PendingDrag pending:
                 if (pending.DeferredToggle)
                 {
@@ -513,7 +611,7 @@ public sealed class CanvasController : IDisposable
         ClearDrag();
         switch (state)
         {
-            case MoveDrag or ResizeDrag or RotateDrag:
+            case MoveDrag or ResizeDrag or RotateDrag or CropDrag:
                 Model.CancelInteraction();
                 break;
             case MarqueeDrag marquee:
@@ -531,7 +629,7 @@ public sealed class CanvasController : IDisposable
     {
         if (modifiers == _lastModifiers) return;
         _lastModifiers = modifiers;
-        if (_drag is MoveDrag or ResizeDrag or RotateDrag && _hasLastView) ApplyDrag(_lastView, modifiers);
+        if (_drag is MoveDrag or ResizeDrag or RotateDrag or CropDrag && _hasLastView) ApplyDrag(_lastView, modifiers);
     }
 
     /// Scrolls towards the pointer while it is outside the view during a drag and re-applies the
@@ -563,7 +661,7 @@ public sealed class CanvasController : IDisposable
             }
             Viewport.ScrollBy(dx, dy);
         }
-        if (_drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag && _hasLastView) ApplyDrag(_lastView, _lastModifiers);
+        if (_drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag or CropDrag && _hasLastView) ApplyDrag(_lastView, _lastModifiers);
     }
 
     /// Two-finger gesture: pans by the fingers' movement and zooms by <paramref name="scale"/> about
@@ -748,6 +846,35 @@ public sealed class CanvasController : IDisposable
                 break;
             }
 
+            case CropDrag crop:
+            {
+                // Crop mode ended some other way mid-drag (the inspector's Done, a menu): stop changing the photo.
+                if (Model.CroppingImage?.Id != crop.Original.Id) break;
+                var local = CropGeometry.ToLocal(p, crop.Original);
+                var delta = local - crop.Start;
+                var changed = crop.Hit.Kind switch
+                {
+                    CropHitKind.Resize => CropGeometry.ResizeCrop(crop.Layout, crop.Hit.Handle, delta,
+                                                                  keepAspect: Model.CropAspect != CropAspect.Free || shift),
+                    CropHitKind.Scale => CropGeometry.ScaleImage(crop.Layout, crop.Hit.Handle, delta),
+                    _ => CropGeometry.MoveImage(crop.Layout, delta),
+                };
+                var updated = CropGeometry.Apply(changed, crop.Original);
+                Model.UpdateInteraction(design =>
+                {
+                    if (design.IndexOf(updated.Id) is { } i) design.Elements[i] = updated.Copy();
+                });
+                var unit = Model.Unit;
+                string Size(RectD r) => $"{Format(unit.FromPixels(r.Width), unit)} × {Format(unit.FromPixels(r.Height), unit)} {unit.Symbol()}";
+                _badge = crop.Hit.Kind switch
+                {
+                    CropHitKind.Resize => new CanvasBadge(Size(changed.Crop), viewPoint),
+                    CropHitKind.Scale => new CanvasBadge(Size(changed.Image), viewPoint),
+                    _ => null,
+                };
+                break;
+            }
+
             case MarqueeDrag marquee:
             {
                 if (!marquee.Started && viewPoint.DistanceTo(marquee.StartView) <= Metrics.DragThreshold) return;
@@ -840,6 +967,7 @@ public sealed class CanvasController : IDisposable
             ResizeDrag resize => ResizeCursor(resize.Handle, !resize.IsGroup && resize.Originals.Count == 1 ? resize.Originals.Values.First().Rotation : 0),
             RotateDrag => CanvasCursor.Rotate,
             MarqueeDrag => CanvasCursor.Arrow,
+            CropDrag crop => CropCursor(crop.Hit, crop.Original.Rotation),
             _ => _spaceHeld ? CanvasCursor.Pan : HoverCursor(),
         };
         SetCursor(cursor);
@@ -849,12 +977,20 @@ public sealed class CanvasController : IDisposable
     {
         if (!_hasLastView || _pointerKind == PointerKind.Touch) return CanvasCursor.Arrow;
         var p = Viewport.ToDesign(_lastView);
+        if (Model.CroppingImage is { } cropping)
+        {
+            return CropHitAt(p) is { } cropHit ? CropCursor(cropHit, cropping.Rotation) : CanvasCursor.Arrow;
+        }
         if (HandleAt(p) is { } hit)
         {
             return hit.IsRotate ? CanvasCursor.Rotate : ResizeCursor(hit.Handle, Chrome()?.Angle ?? 0);
         }
         return ElementAt(p) is { IsLocked: false } ? CanvasCursor.Move : CanvasCursor.Arrow;
     }
+
+    /// Resize cursors on the crop's edges and corners and on the picture's corners, a hand over the picture.
+    static CanvasCursor CropCursor(CropHit hit, double rotationDegrees) =>
+        hit.Kind == CropHitKind.Pan ? CanvasCursor.Pan : ResizeCursor(hit.Handle, rotationDegrees);
 
     /// The standard resize cursor closest to a handle's direction once the element is rotated.
     public static CanvasCursor ResizeCursor(Handle handle, double rotationDegrees)
@@ -893,6 +1029,12 @@ public sealed class CanvasController : IDisposable
         {
             case CanvasKey.Escape:
                 if (CancelDrag()) return true;
+                if (Model.CroppingImageId is not null)
+                {
+                    // Escape finishes cropping, keeping the crop (as on the Mac).
+                    Model.EndCropping();
+                    return true;
+                }
                 if (!Model.HasSelection) return false;
                 Model.DeselectAll();
                 AnnounceSelection();
@@ -904,6 +1046,13 @@ public sealed class CanvasController : IDisposable
                 if (_drag is not null) return true;
                 int dx = key == CanvasKey.Left ? -1 : key == CanvasKey.Right ? 1 : 0;
                 int dy = key == CanvasKey.Up ? -1 : key == CanvasKey.Down ? 1 : 0;
+                if (Model.CroppingImage is not null)
+                {
+                    // While cropping, the arrow keys slide the picture behind the crop.
+                    double step = shift ? 10 : 1;
+                    Model.NudgeCrop(dx * step, dy * step);
+                    return true;
+                }
                 if (Model.SelectedElements.Any(e => !e.IsLocked))
                 {
                     double step = shift ? 10 : 1;
@@ -927,9 +1076,24 @@ public sealed class CanvasController : IDisposable
 
             case CanvasKey.Enter:
                 if (_drag is not null) return true;
-                if (!plain || Model.SingleSelection is not { Kind: ElementKind.Text, IsLocked: false } text) return false;
-                Model.BeginTextEditing(text.Id);
-                return true;
+                if (Model.CroppingImageId is not null)
+                {
+                    Model.EndCropping();
+                    return true;
+                }
+                if (!plain) return false;
+                if (Model.SingleSelection is { Kind: ElementKind.Text, IsLocked: false } text)
+                {
+                    Model.BeginTextEditing(text.Id);
+                    return true;
+                }
+                // Enter on a selected photo crops it (the Mac's Return).
+                if (Model.SingleSelection is { } image && EditorModel.CanCrop(image))
+                {
+                    Model.BeginCropping(image.Id);
+                    return true;
+                }
+                return false;
 
             case CanvasKey.Tab:
             {
@@ -1126,6 +1290,17 @@ public sealed class CanvasController : IDisposable
                 break;
             case nameof(EditorModel.EditingTextId):
                 SyncTextSession();
+                Invalidate();
+                break;
+            case nameof(EditorModel.CroppingImageId):
+                Announced?.Invoke(this, Model.CroppingImageId is null
+                    ? "Finished cropping"
+                    : "Cropping. Drag the corners or edges to crop, or drag the photo to move it. Arrow keys move the photo. Press Enter when done.");
+                UpdateCursor();
+                Invalidate();
+                break;
+            case nameof(EditorModel.CropAspect):
+                UpdateCursor();
                 Invalidate();
                 break;
         }

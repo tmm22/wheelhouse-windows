@@ -204,6 +204,44 @@ public class CanvasPainterTests
     }
 
     [Fact]
+    public void CropModeShowsTheWholePictureFadedWithBracketsOnTheCrop()
+    {
+        using var h = new CanvasHarness().AtActualSize();
+        var assetId = Guid.NewGuid();
+        var png = CanvasSnapshots.Photo(400, 200);
+        var photo = new Element(new RectD(100, 100, 400, 200), new ImageContent(assetId, new SizeD(400, 200)), "Photo");
+        h.Model.Add([photo], new Dictionary<Guid, byte[]> { [assetId] = png }, "Add Photo");
+        h.Model.BeginCropping(photo.Id);
+        // Crop the right quarter away, then hold a slide of the picture (with the thirds grid).
+        h.Drag(new PointD(500, 200), new PointD(400, 200));
+        using var painter = new CanvasPainter(h.Canvas);
+        h.Drag(new PointD(250, 200), new PointD(250, 200), release: false, steps: 1);
+        Assert.Equal(CanvasDragKind.Crop, h.Canvas.DragKind);
+        using var image = painter.Snapshot();
+        CanvasSnapshots.Save(image, "canvas-crop@1x.png");
+
+        // Outside the crop, the hidden part of the picture shows at 45% over the white artboard.
+        using var bitmap = SKBitmap.Decode(png);
+        var source = bitmap.GetPixel(350, 30);
+        byte Faded(byte c) => (byte)Math.Round(255 - 0.45 * (255 - c));
+        AssertClose(new SKColor(Faded(source.Red), Faded(source.Green), Faded(source.Blue)), PixelAtDesign(h, image, new PointD(450, 130)), 10);
+        // Inside the crop it is drawn as usual.
+        AssertClose(bitmap.GetPixel(50, 30), PixelAtDesign(h, image, new PointD(150, 130)), 10);
+        // The crop's top-right corner bracket: white, edged with the accent colour.
+        AssertClose(SKColors.White, CanvasSnapshots.Pixel(image, 492, 200), 12);
+        var edge = CanvasSnapshots.Pixel(image, 492, 197);
+        Assert.True(edge.Blue > edge.Red + 40, $"accent edge expected, got {edge}");
+        // The picture's own corner (to scale it) is a round handle; the selection handles are gone.
+        AssertClose(SKColors.White, PixelAtDesign(h, image, new PointD(500, 300)), 12);
+        Assert.Null(h.Canvas.Chrome());
+
+        h.Up(new PointD(250, 200));
+        h.Model.EndCropping();
+        using var after = painter.Snapshot();
+        AssertClose(SKColors.White, PixelAtDesign(h, after, new PointD(450, 130)));
+    }
+
+    [Fact]
     public void RotatedSelectionAtTouchSize()
     {
         var (h, _, _, star, _) = MakeScene(1.5);

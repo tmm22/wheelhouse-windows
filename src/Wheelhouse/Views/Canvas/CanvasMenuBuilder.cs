@@ -31,6 +31,7 @@ static class CanvasMenuBuilder
     static ICommand CommandFor(CanvasMenuCommand command) => command switch
     {
         CanvasMenuCommand.EditText => EditorCommands.EditText,
+        CanvasMenuCommand.Crop => EditorCommands.Crop,
         CanvasMenuCommand.RemoveBackground => EditorCommands.RemoveBackground,
         CanvasMenuCommand.OpenCutoutStudio => EditorCommands.CutoutStudio,
         CanvasMenuCommand.Cut => ApplicationCommands.Cut,
@@ -51,6 +52,7 @@ static class CanvasMenuBuilder
     static string AccessKeyTitle(CanvasMenuItem item) => item.Command switch
     {
         CanvasMenuCommand.EditText => "Edit Te_xt",
+        CanvasMenuCommand.Crop => "_" + item.Title,
         CanvasMenuCommand.RemoveBackground => "_Remove Background",
         CanvasMenuCommand.OpenCutoutStudio => "Open C_ut-out Studio…",
         CanvasMenuCommand.Cut => "Cu_t",

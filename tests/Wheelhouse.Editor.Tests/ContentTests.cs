@@ -121,8 +121,12 @@ public class ShapeAndImageEditingTests
 
         model.ResetCrop(image.Id);
         Assert.Equal(new RectD(100, 100, 400, 200), model.Design.Elements[0].Frame);
+        Assert.Equal(RectD.Unit, ((ImageContent)model.Design.Elements[0].Content).Crop);
+        Assert.Equal("Reset Crop", model.UndoManager.UndoActionName);
         model.Undo();
-        Assert.Equal(new RectD(100, 100, 400, 200), model.Design.Elements[0].Frame); // all crop changes were one step
+        Assert.Equal(new RectD(200, 100, 300, 100), model.Design.Elements[0].Frame); // resetting is its own step
+        model.Undo();
+        Assert.Equal(new RectD(100, 100, 400, 200), model.Design.Elements[0].Frame); // the slider changes were one step
     }
 
     [Fact]

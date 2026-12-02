@@ -7,6 +7,8 @@ namespace Wheelhouse.Editor;
 public enum CanvasMenuCommand
 {
     EditText,
+    /// Starts cropping the image on the canvas, or finishes ("Done Cropping").
+    Crop,
     RemoveBackground,
     OpenCutoutStudio,
     Cut,
@@ -48,6 +50,7 @@ public static class CanvasMenu
             }
             if (element.Kind == ElementKind.Image)
             {
+                Item(model.CroppingImageId == element.Id ? "Done Cropping" : "Crop", CanvasMenuCommand.Crop);
                 Item("Remove Background", CanvasMenuCommand.RemoveBackground);
                 Item("Open Cut-out Studio…", CanvasMenuCommand.OpenCutoutStudio);
                 items.Add(CanvasMenuItem.Separator);

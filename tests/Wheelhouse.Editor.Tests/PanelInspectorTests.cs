@@ -450,6 +450,47 @@ public class PanelContentInspectorTests
     }
 
     [Fact]
+    public void ImageInspectorCropsOnTheCanvas()
+    {
+        using var env = new TestEnvironment();
+        var image = Make.Image(Guid.NewGuid(), 100, 100, 400, 200);
+        var model = env.Model(Make.Design(image));
+        int focused = 0;
+        model.CanvasCommands.FocusCanvas = () => focused++;
+        using var inspector = new InspectorViewModel(model, fonts: new FakeFontCatalog());
+        model.Select(image.Id);
+        var vm = inspector.Image;
+        Assert.True(vm.CanCropOnCanvas);
+        Assert.True(vm.IsNotCropping);
+        Assert.False(vm.ShowResetCrop);
+
+        vm.CropOnCanvasCommand.Execute(null);
+        Assert.Equal(image.Id, model.CroppingImageId);
+        Assert.True(vm.IsCropping);
+        Assert.Equal(1, focused);
+        Assert.Equal(11, ImageInspectorViewModel.CropAspects.Count);
+        Assert.Equal("Freeform", ImageInspectorViewModel.CropAspects[0].Title);
+        vm.CropAspect = CropAspect.Square;
+        Assert.Equal(CropAspect.Square, vm.CropAspect);
+        Assert.Equal(new RectD(200, 100, 200, 200), model.Design.Elements[0].Frame);
+        Assert.True(vm.IsCropped);
+        Assert.False(vm.ShowResetCrop); // "Reset" sits next to "Done" while cropping
+        vm.ResetCropCommand.Execute(null);
+        Assert.False(vm.IsCropped);
+        Assert.Equal(CropAspect.Free, vm.CropAspect);
+        vm.CropLeft = 0.25;
+        vm.DoneCroppingCommand.Execute(null);
+        Assert.Null(model.CroppingImageId);
+        Assert.True(vm.ShowResetCrop);
+        // Choosing a ratio does nothing once cropping is over.
+        vm.CropAspect = CropAspect.Story9x16;
+        Assert.Equal(CropAspect.Free, model.CropAspect);
+
+        model.ToggleLocked(image.Id);
+        Assert.False(vm.CanCropOnCanvas);
+    }
+
+    [Fact]
     public async Task ImageInspectorRemovesBackgroundsAndCrops()
     {
         using var env = new TestEnvironment();

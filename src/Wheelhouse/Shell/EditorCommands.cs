@@ -84,6 +84,8 @@ public static class EditorCommands
 
     // MARK: Image
 
+    /// Crops the selected image on the canvas, or finishes cropping (the Mac's ⌘K).
+    public static readonly RoutedUICommand Crop = Command("Crop", nameof(Crop), Gesture(Key.X, CtrlShift));
     public static readonly RoutedUICommand RemoveBackground = Command("Remove Background", nameof(RemoveBackground), Gesture(Key.B, CtrlShift));
     public static readonly RoutedUICommand CutoutStudio = Command("Cut-out Studio…", nameof(CutoutStudio), Gesture(Key.B, CtrlAlt));
     public static readonly RoutedUICommand RestoreOriginalBackground = Command("Restore Original Background", nameof(RestoreOriginalBackground));
