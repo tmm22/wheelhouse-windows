@@ -224,7 +224,16 @@ public class MaskBitmapTests
         Assert.Equal(reference, mask.Feathered(radius).Pixels);
         Assert.Equal(mask, mask.Feathered(0.4));
     }
+}
 
+/// Timing checks run on their own, after everything else, so other tests running at the same time
+/// (on a shared CI machine with few cores) don't eat into the time being measured.
+[CollectionDefinition(nameof(TimingCollection), DisableParallelization = true)]
+public sealed class TimingCollection;
+
+[Collection(nameof(TimingCollection))]
+public class MaskRefineTimingTests
+{
     [Fact]
     public void LargeMasksRefineQuickly()
     {
