@@ -166,11 +166,12 @@
 
                 <StackPanel Visibility="{Binding HasCorners, Converter={StaticResource PanelVisible}}">
                     <TextBlock Text="Corners" Margin="0,8,0,4" />
-                    <UniformGrid Rows="1" AutomationProperties.Name="Frame corners">
+                    <!-- Two by two, so "Notched" and "Scooped" fit the inspector's width. -->
+                    <UniformGrid Columns="2" AutomationProperties.Name="Frame corners">
                         <controls:ChoiceToggle Title="Round" Help="Round corners" Style="{StaticResource Segment}" IsChecked="{Binding IsRoundCorners, Mode=OneWay}"
-                                               Command="{Binding CornersCommand}" CommandParameter="{x:Static core:FrameCorners.Round}" />
+                                               Command="{Binding CornersCommand}" CommandParameter="{x:Static core:FrameCorners.Round}" Margin="0,0,4,4" />
                         <controls:ChoiceToggle Title="Cut" Help="Cut corners" Style="{StaticResource Segment}" IsChecked="{Binding IsCutCorners, Mode=OneWay}"
-                                               Command="{Binding CornersCommand}" CommandParameter="{x:Static core:FrameCorners.Cut}" />
+                                               Command="{Binding CornersCommand}" CommandParameter="{x:Static core:FrameCorners.Cut}" Margin="0,0,0,4" />
                         <controls:ChoiceToggle Title="Notched" Help="Notched corners" Style="{StaticResource Segment}" IsChecked="{Binding IsNotchCorners, Mode=OneWay}"
                                                Command="{Binding CornersCommand}" CommandParameter="{x:Static core:FrameCorners.Notch}" />
                         <controls:ChoiceToggle Title="Scooped" Help="Scooped corners" Style="{StaticResource Segment}" IsChecked="{Binding IsScoopCorners, Mode=OneWay}"
@@ -301,14 +302,20 @@
                 <controls:ValueSlider Label="Vignette (darker edges)" Value="{Binding Vignette}" Minimum="0" Maximum="100" Step="1"
                                       Display="{x:Static local:InspectorFormats.Whole}" Margin="0,6,0,0" />
                 <TextBlock Text="Extras" Margin="0,10,0,4" />
-                <UniformGrid Rows="1" AutomationProperties.Name="Frame extras">
+                <!-- "Photo corners" gets the wide middle column so it isn't cut short. -->
+                <Grid AutomationProperties.Name="Frame extras">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <controls:ChoiceToggle Title="None" Help="No extras" Style="{StaticResource Segment}" IsChecked="{Binding HasNoAccent, Mode=OneWay}"
                                            Command="{Binding AccentCommand}" CommandParameter="none" />
-                    <controls:ChoiceToggle Title="Photo corners" Help="Little corners holding the photo" Style="{StaticResource Segment}"
+                    <controls:ChoiceToggle Grid.Column="1" Title="Photo corners" Help="Little corners holding the photo" Style="{StaticResource Segment}"
                                            IsChecked="{Binding HasCornerAccent, Mode=OneWay}" Command="{Binding AccentCommand}" CommandParameter="corners" />
-                    <controls:ChoiceToggle Title="Tape" Help="Strips of tape" Style="{StaticResource Segment}" IsChecked="{Binding HasTapeAccent, Mode=OneWay}"
+                    <controls:ChoiceToggle Grid.Column="2" Title="Tape" Help="Strips of tape" Style="{StaticResource Segment}" IsChecked="{Binding HasTapeAccent, Mode=OneWay}"
                                            Command="{Binding AccentCommand}" CommandParameter="tape" Margin="0" />
-                </UniformGrid>
+                </Grid>
                 <controls:ColorRow Label="{Binding AccentColorLabel}" Color="{Binding AccentColor}" AllowsOpacity="True" Margin="0,6,0,0"
                                    Visibility="{Binding HasAccent, Converter={StaticResource PanelVisible}}" />
             </StackPanel>

@@ -783,6 +783,9 @@ sealed class Walkthrough
         Click(center, clicks: 2);
         _log.Check("double-click adjusts the frame's photo", model.AdjustingFrameId == added.Id,
                    () => $"adjusting {model.AdjustingFrameId?.ToString() ?? "nothing"}");
+        // Earlier steps left the inspector scrolled down; show its Photo section (Done, zoom, position).
+        Descendant<FrameInspector>(_window, i => i.IsVisible)?.BringIntoView(new Rect(0, 0, 1, 1));
+        await Pause(0.3);
         var grab = controller.DesignToView(center);
         controller.PointerDown(grab, CanvasModifiers.None, 1, PointerKind.Mouse);
         for (int i = 1; i <= 8; i++) controller.PointerMove(new PointD(grab.X + i * 5, grab.Y), CanvasModifiers.None, PointerKind.Mouse);
