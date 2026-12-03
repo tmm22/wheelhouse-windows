@@ -657,5 +657,6 @@ public class TextStyleInspectorTests
         Assert.InRange(corner.Blue, 0xf5, 0xf7);
         Assert.NotEqual(ImageImport.EncodePng(none), ImageImport.EncodePng(outline));
         Assert.Equal(PanelPreviews.EffectTileInk, PanelPreviews.EffectTileContent(TextEffectStyle.Glow).Color);
+        Assert.Equal(PanelPreviews.NeonTileInk, PanelPreviews.EffectTileContent(TextEffectStyle.Neon).Color);
     }
 }

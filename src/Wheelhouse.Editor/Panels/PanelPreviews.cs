@@ -79,6 +79,8 @@ public static class PanelPreviews
     /// The tiles' dark text on a light card, whatever the theme, so every effect shows up.
     public static readonly RGBAColor EffectTileInk = RGBAColor.FromHex("#2c3e50")!.Value;
     public static readonly RGBAColor EffectTileBackground = RGBAColor.FromHex("#f4f4f6")!.Value;
+    /// Neon's tile is shown in a bright colour, since dark text makes a dim glow (as on the Mac).
+    public static readonly RGBAColor NeonTileInk = RGBAColor.FromHex("#ff2e93")!.Value;
 
     /// The "Ag" a text effects tile shows: bold, centred, with <paramref name="style"/>'s starting
     /// settings (none for null), as on the Mac.
@@ -89,7 +91,7 @@ public static class PanelPreviews
             FontFamily = "Helvetica Neue",
             PostScriptName = "HelveticaNeue-Bold",
             FontSize = 26,
-            Color = EffectTileInk,
+            Color = style == TextEffectStyle.Neon ? NeonTileInk : EffectTileInk,
             Alignment = TextAlignment.Center,
         };
         content.Effect = style is { } s ? TextEffect.Make(s, content.Color) : null;
