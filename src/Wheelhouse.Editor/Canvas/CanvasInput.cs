@@ -33,7 +33,7 @@ public enum CanvasPointerButton
 }
 
 /// Keys the canvas handles itself (everything else goes to menus and shortcuts).
-public enum CanvasKey { Left, Right, Up, Down, Tab, Enter, Escape, Delete, Backspace, PageUp, PageDown, Space }
+public enum CanvasKey { Left, Right, Up, Down, Tab, Enter, Escape, Delete, Backspace, PageUp, PageDown, Space, Plus, Minus }
 
 /// Pointer shapes the canvas asks for; the host maps them to the platform's standard cursors.
 public enum CanvasCursor

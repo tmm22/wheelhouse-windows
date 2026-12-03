@@ -9,7 +9,7 @@ namespace Wheelhouse.Core;
 /// <item>sizes are <c>[w, h]</c>, points <c>[x, y]</c>, rectangles <c>[[x, y], [w, h]]</c></item>
 /// <item>UUIDs are upper-case strings; dates are seconds since 2001-01-01 UTC (Swift's reference date)</item>
 /// <item>optional values are omitted when absent; missing keys take the Mac version's defaults</item>
-/// <item>element content is <c>{"type": "text", "text": {…}}</c> (likewise shape/image/vector)</item>
+/// <item>element content is <c>{"type": "text", "text": {…}}</c> (likewise shape/image/vector/frame)</item>
 /// </list>
 public static class DesignJson
 {
@@ -97,6 +97,7 @@ public static class DesignJson
         ShapeContent s => Obj(("type", Str("shape")), ("shape", WriteShape(s))),
         ImageContent i => Obj(("type", Str("image")), ("image", WriteImage(i))),
         VectorContent v => Obj(("type", Str("vector")), ("vector", WriteVector(v))),
+        FrameContent f => Obj(("type", Str("frame")), ("frame", WriteFrame(f))),
         _ => throw new ArgumentException("Unknown element content"),
     };
 
@@ -191,6 +192,59 @@ public static class DesignJson
         ("source", v.Source is { } src ? Obj(
             ("path", Str(src.Path)),
             ("modified", src.Modified is { } m ? Num((m - ReferenceDate).TotalSeconds) : null)) : null));
+
+    // Frames: every setting is written (as Swift's synthesised Codable does), optional parts only when present.
+
+    static JsonNode WriteFrame(FrameContent f) => Obj(
+        ("shape", WriteFrameShape(f.Shape)),
+        ("photo", f.Photo is { } p ? WriteFramePhoto(p) : null),
+        ("fill", WriteColor(f.Fill)),
+        ("border", f.Border is { } b ? Obj(
+            ("color", WriteColor(b.Color)),
+            ("width", Num(b.Width)),
+            ("position", Str(FrameRaw.Of(b.Position))),
+            ("style", Str(FrameRaw.Of(b.Style)))) : null),
+        ("mat", f.Mat is { } m ? Obj(
+            ("color", WriteColor(m.Color)),
+            ("margin", Num(m.Margin)),
+            ("bottom", Num(m.Bottom)),
+            ("window", m.Window is { } w ? WriteFrameShape(w) : null),
+            ("liner", WriteColor(m.Liner)),
+            ("caption", m.Caption is { } c ? Obj(
+                ("text", Str(c.Text)),
+                ("fontFamily", Str(c.FontFamily)),
+                ("postScriptName", Str(c.PostScriptName)),
+                ("color", WriteColor(c.Color)),
+                ("size", Num(c.Size))) : null)) : null),
+        ("vignette", Num(f.Vignette)),
+        ("accent", f.Accent is { } a ? Obj(("style", Str(FrameRaw.Of(a.Style))), ("color", WriteColor(a.Color))) : null));
+
+    static JsonNode WriteFrameShape(FrameShape s) => Obj(
+        ("kind", Str(s.Kind.Raw())),
+        ("roundness", Num(s.Roundness)),
+        ("count", Num(s.Count)),
+        ("rows", Num(s.Rows)),
+        ("depth", Num(s.Depth)),
+        ("angle", Num(s.Angle)),
+        ("seed", Num(s.Seed)),
+        ("corners", Str(FrameRaw.Of(s.Corners))),
+        ("text", s.Text is { } t ? Str(t) : null),
+        ("fontFamily", s.FontFamily is { } ff ? Str(ff) : null),
+        ("postScriptName", s.PostScriptName is { } ps ? Str(ps) : null),
+        ("path", s.Path is { } path ? Str(path.SvgString(precision: null)) : null),
+        ("fillRule", Str(s.FillRule == FillRule.EvenOdd ? "evenodd" : "nonzero")));
+
+    static JsonNode WriteFramePhoto(FramePhoto p) => Obj(
+        ("assetID", Str(GuidString(p.AssetId))),
+        ("maskAssetID", p.MaskAssetId is { } m ? Str(GuidString(m)) : null),
+        ("pixelSize", WriteSize(p.PixelSize)),
+        ("fit", Str(FrameRaw.Of(p.Fit))),
+        ("zoom", Num(p.Zoom)),
+        ("focusX", Num(p.FocusX)),
+        ("focusY", Num(p.FocusY)),
+        ("flipX", Bool(p.FlipX)),
+        ("flipY", Bool(p.FlipY)),
+        ("quarterTurns", Num(p.QuarterTurns)));
 
     // MARK: - Decoding
 
@@ -309,6 +363,7 @@ public static class DesignJson
             "shape" => ReadShape(Req(o, "shape").AsObject()),
             "image" => ReadImage(Req(o, "image").AsObject()),
             "vector" => ReadVector(Req(o, "vector").AsObject()),
+            "frame" => ReadFrame(Req(o, "frame").AsObject()),
             _ => throw new FormatException($"Unknown element type {type}"),
         };
     }
@@ -445,5 +500,90 @@ public static class DesignJson
                 src["modified"] is { } m ? ReferenceDate.AddSeconds(ReadNum(m)) : null);
         }
         return vector;
+    }
+
+    // MARK: Frames
+
+    /// As the Mac reads frames: a shape this version doesn't know becomes a rectangle (so the photo
+    /// is kept), a border, mat, accent, window or caption that can't be read is dropped, and every
+    /// number is kept within its range.
+    static FrameContent ReadFrame(JsonObject o) => new(
+        shape: Tolerant(o["shape"], ReadFrameShape) ?? new FrameShape(FrameShapeKind.Rectangle),
+        photo: o["photo"] is JsonObject p ? ReadFramePhoto(p) : null,
+        fill: OptColor(o, "fill"),
+        border: Tolerant(o["border"], b => new FrameBorder(
+            ReadColor(Req(b, "color")),
+            Num(b, "width", 8),
+            Tolerant(b, "position", FrameBorderPosition.Inside),
+            Tolerant(b, "style", FrameBorderStyle.Solid))),
+        mat: Tolerant(o["mat"], m => new FrameMat(
+            ReadColor(Req(m, "color")),
+            Num(m, "margin", 6),
+            Num(m, "bottom", 0),
+            Tolerant(m["window"], ReadFrameShape),
+            OptColor(m, "liner"),
+            Tolerant(m["caption"], c => new FrameCaption(
+                Str(c, "text") ?? "",
+                Str(c, "fontFamily") ?? FrameCaption.DefaultFontFamily,
+                Str(c, "postScriptName") ?? FrameCaption.DefaultPostScriptName,
+                OptColor(c, "color"),
+                Num(c, "size", 45))))),
+        vignette: Num(o, "vignette", 0),
+        accent: Tolerant(o["accent"], a => new FrameAccent(
+            FrameRaw.Parse<FrameAccentStyle>(Req(a, "style").GetValue<string>()) ?? throw new FormatException("Unknown accent"),
+            ReadColor(Req(a, "color")))));
+
+    static FrameShape ReadFrameShape(JsonObject o)
+    {
+        var raw = Req(o, "kind").GetValue<string>();
+        var kind = FrameShapeKindExtensions.FromRaw(raw) ?? throw new FormatException($"Unknown frame shape {raw}");
+        var d = FrameShape.Defaults(kind);
+        return new FrameShape(
+            kind,
+            roundness: Num(o, "roundness", d.Roundness),
+            count: Int(o, "count", d.Count),
+            rows: Int(o, "rows", d.Rows),
+            depth: Num(o, "depth", d.Depth),
+            angle: Num(o, "angle", 0),
+            seed: o["seed"] is { } seed ? (long)ReadNum(seed) : 1,
+            corners: Tolerant(o, "corners", FrameCorners.Round),
+            text: Str(o, "text"),
+            fontFamily: Str(o, "fontFamily"),
+            postScriptName: Str(o, "postScriptName"),
+            path: TolerantPath(o["path"]),
+            fillRule: Str(o, "fillRule") == "evenodd" ? FillRule.EvenOdd : FillRule.NonZero);
+    }
+
+    static FramePhoto ReadFramePhoto(JsonObject o) => new(
+        Guid.Parse(Req(o, "assetID").GetValue<string>()),
+        ReadSize(Req(o, "pixelSize")),
+        maskAssetId: Str(o, "maskAssetID") is { } m ? Guid.Parse(m) : null,
+        fit: Tolerant(o, "fit", FramePhotoFit.Fill),
+        zoom: Num(o, "zoom", 1),
+        focusX: Num(o, "focusX", 0.5),
+        focusY: Num(o, "focusY", 0.5),
+        flipX: Bool(o, "flipX", false),
+        flipY: Bool(o, "flipY", false),
+        quarterTurns: FramePhoto.NormalizedTurns(o["quarterTurns"] is { } q ? (long)ReadNum(q) : 0));
+
+    /// A whole number, clamped into int's range (the caller clamps it into the setting's own range).
+    static int Int(JsonObject o, string key, int fallback) =>
+        o[key] is { } n ? (int)Math.Clamp(ReadNum(n), int.MinValue, int.MaxValue) : fallback;
+
+    /// An enum setting by its Swift name, or the fallback when it is missing or unknown.
+    static T Tolerant<T>(JsonObject o, string key, T fallback) where T : struct, Enum =>
+        o[key] is JsonValue v && v.TryGetValue<string>(out var raw) && FrameRaw.Parse<T>(raw) is { } value ? value : fallback;
+
+    static PathData? TolerantPath(JsonNode? node)
+    {
+        if (node is not JsonValue v || !v.TryGetValue<string>(out var data)) return null;
+        try
+        {
+            return PathData.Parse(data);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

@@ -454,6 +454,7 @@ public sealed partial class EditorModel
                     case TextContent t: Add(t.Color); Add(t.Outline?.Color); break;
                     case ShapeContent s: Add(s.Fill); Add(s.Stroke?.Color); break;
                     case VectorContent v: foreach (var c in v.Colors) Add(c); break;
+                    case FrameContent f: Add(f.Fill); Add(f.Border?.Color); Add(f.Mat?.Color); Add(f.Mat?.Liner); break;
                 }
             }
             return result;

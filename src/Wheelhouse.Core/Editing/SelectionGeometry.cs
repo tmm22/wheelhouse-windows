@@ -66,7 +66,7 @@ public static class CanvasGeometry
     /// Whether corner resizing keeps proportions by default (Shift inverts this).
     public static bool KeepsAspect(Element element) => element.Kind switch
     {
-        ElementKind.Image or ElementKind.Vector or ElementKind.Text => true,
+        ElementKind.Image or ElementKind.Vector or ElementKind.Text or ElementKind.Frame => true,
         _ => false,
     };
 

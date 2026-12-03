@@ -170,3 +170,24 @@ public sealed class TextStyleImageConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
+
+/// A Frames panel tile → its frame holding the sample landscape, drawn by Core's renderer (sharp
+/// at up to 200% display scaling).
+public sealed class FrameTileImageConverter : IValueConverter
+{
+    static readonly Dictionary<string, BitmapSource?> Cache = [];
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not FrameTile tile) return null;
+        if (!Cache.TryGetValue(tile.Preset.Id, out var bitmap))
+        {
+            var image = FramePreviews.Image(tile.Preset, 2);
+            bitmap = image is null ? null : SkiaBitmaps.ToFrozenBitmap(image, 192);
+            Cache[tile.Preset.Id] = bitmap;
+        }
+        return bitmap;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}

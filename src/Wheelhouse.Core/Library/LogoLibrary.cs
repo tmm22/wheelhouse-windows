@@ -281,6 +281,10 @@ public static class ElementPlacement
                 break;
             case VectorContent:
                 break; // strokes live in the vector's own coordinate space and scale with it
+            case FrameContent { Border: { } border }:
+                // Shapes, mats and captions are proportional; only the border has a width.
+                border.Width *= factor;
+                break;
         }
         if (copy.Shadow is { } shadow)
         {

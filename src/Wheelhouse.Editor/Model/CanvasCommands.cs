@@ -12,6 +12,9 @@ public sealed class CanvasCommands
     public Action? FocusCanvas { get; set; }
     /// Asks the in-place text editor to push its text into the model before editing ends.
     public Action? CommitTextEditing { get; set; }
+    /// Asks for a photo to put in the frame with this id (the window's Open dialog, then
+    /// <see cref="EditorModel.PutPhoto(string, Guid)"/>).
+    public Action<Guid>? ChoosePhotoForFrame { get; set; }
     /// Called whenever <see cref="EditorModel.Zoom"/> changes.
     public Action<double>? ZoomDidChange { get; set; }
 }

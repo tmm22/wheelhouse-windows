@@ -87,8 +87,9 @@ public static class ElementClipboard
         }
     }
 
+    /// Where the elements draw: their boxes, and a frame's outside border and tape too.
     static RectD Bounds(IEnumerable<Element> elements) =>
-        elements.Aggregate(RectD.Null, (bounds, e) => bounds.Union(e.BoundingBox));
+        elements.Aggregate(RectD.Null, (bounds, e) => bounds.Union(e.Kind == ElementKind.Frame ? Renderer.DrawnBounds(e) : e.BoundingBox));
 
     /// JSON <c>{"elements": [...], "assets": {"UUID": "base64"}}</c> holding the elements and the image
     /// and mask data they reference (the same shape as the Mac version's payload).
@@ -97,13 +98,10 @@ public static class ElementClipboard
         var assets = new JsonObject();
         foreach (var element in elements)
         {
-            if (element.Content is not ImageContent image) continue;
-            foreach (var id in new[] { image.AssetId, image.MaskAssetId })
+            // Images and the photos in frames.
+            foreach (var assetId in Design.AssetIds(element))
             {
-                if (id is { } assetId && design.Assets.TryGetValue(assetId, out var data))
-                {
-                    assets[DesignJson.GuidString(assetId)] = Convert.ToBase64String(data);
-                }
+                if (design.Assets.TryGetValue(assetId, out var data)) assets[DesignJson.GuidString(assetId)] = Convert.ToBase64String(data);
             }
         }
         var root = new JsonObject
@@ -203,13 +201,14 @@ public static class ElementClipboard
     }
 }
 
-/// Encodes sidebar drags (shapes, text styles) as strings the canvas understands.
+/// Encodes sidebar drags (shapes, text styles, frames) as strings the canvas understands.
 public static class DragPayload
 {
     public const string Prefix = "wheelhouse-item:";
 
     public static string Shape(ShapeKind kind) => $"{Prefix}shape:{DesignJson.ShapeKindRaw(kind)}";
     public static string Text(string presetId) => $"{Prefix}text:{presetId}";
+    public static string Frame(string presetId) => $"{Prefix}frame:{presetId}";
 
     public static bool IsPayload(string? value) => value?.StartsWith(Prefix, StringComparison.Ordinal) == true;
 
@@ -228,6 +227,10 @@ public static class DragPayload
             case "text":
                 if (TextPreset.Find(parts[1]) is not { } preset) return false;
                 model.AddText(preset, point, edit: false);
+                return true;
+            case "frame":
+                if (FramePreset.Preset(parts[1]) is not { } frame) return false;
+                model.AddFrame(frame, point);
                 return true;
             default:
                 return false;

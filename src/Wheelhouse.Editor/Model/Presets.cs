@@ -3,16 +3,17 @@ using Wheelhouse.Core;
 namespace Wheelhouse.Editor;
 
 /// The panels of the left sidebar.
-public enum SidebarTab { Brand, Elements, Text, Layers }
+public enum SidebarTab { Brand, Elements, Frames, Text, Layers }
 
 public static class SidebarTabExtensions
 {
-    public static readonly SidebarTab[] All = [SidebarTab.Brand, SidebarTab.Elements, SidebarTab.Text, SidebarTab.Layers];
+    public static readonly SidebarTab[] All = [SidebarTab.Brand, SidebarTab.Elements, SidebarTab.Frames, SidebarTab.Text, SidebarTab.Layers];
 
     public static string Title(this SidebarTab tab) => tab switch
     {
         SidebarTab.Brand => "Brand",
         SidebarTab.Elements => "Shapes",
+        SidebarTab.Frames => "Frames",
         SidebarTab.Text => "Text",
         SidebarTab.Layers => "Layers",
         _ => tab.ToString(),

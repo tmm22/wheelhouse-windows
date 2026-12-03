@@ -49,7 +49,10 @@ public sealed class EditorWindowViewModel : ObservableObject
     public string LockTitle => Model.IsSelectionLocked ? "Unlock" : "Lock";
 
     /// "Crop", or "Done Cropping" while an image is being cropped on the canvas.
-    public string CropTitle => Model.CroppingImageId is not null ? "Done Cropping" : "Crop";
+    public string CropTitle => Model.CroppingImageId is not null ? "Done Cropping" : Model.AdjustingFrameId is not null ? "Done Adjusting" : "Crop";
+
+    /// The Frame menu's title for the same command.
+    public string AdjustTitle => Model.AdjustingFrameId is not null ? "Done Adjusting" : "Adjust Photo in Frame";
 
     /// The Text menu's check marks and Curve title, for the text it acts on.
     public TextFormatState TextFormat => Model.TextFormat;
@@ -100,7 +103,9 @@ public sealed class EditorWindowViewModel : ObservableObject
                 OnPropertyChanged(nameof(TextFormat));
                 break;
             case nameof(EditorModel.CroppingImageId):
+            case nameof(EditorModel.AdjustingFrameId):
                 OnPropertyChanged(nameof(CropTitle));
+                OnPropertyChanged(nameof(AdjustTitle));
                 break;
         }
     }

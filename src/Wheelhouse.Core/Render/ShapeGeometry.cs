@@ -162,7 +162,7 @@ public static class ShapeGeometry
     }
 
     /// A closed polygon, its corners rounded with tangent arcs when <paramref name="radius"/> &gt; 0.
-    static SKPath Polygon(PointD[] points, double radius)
+    internal static SKPath Polygon(PointD[] points, double radius)
     {
         using var b = new SKPathBuilder();
         if (radius <= 0 || points.Length < 3)

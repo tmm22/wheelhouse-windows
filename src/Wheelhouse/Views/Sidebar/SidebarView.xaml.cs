@@ -6,7 +6,7 @@ using Wheelhouse.Editor.Panels;
 
 namespace Wheelhouse.Views.Sidebar;
 
-/// Left sidebar: the Brand (logo library and colours), Shapes, Text and Layers panels, switched
+/// Left sidebar: the Brand (logo library and colours), Shapes, Frames, Text and Layers panels, switched
 /// by <see cref="EditorModel.SidebarTab"/>.
 public partial class SidebarView : UserControl
 {
@@ -22,6 +22,7 @@ public partial class SidebarView : UserControl
         ColorPicking.SetSources(this, Colors);
         BrandPanel.Setup(model, library, Colors);
         ShapesPanel.Setup(model);
+        FramesPanel.Setup(model);
         TextPanel.Setup(model);
         LayersPanel.Setup(model);
         Loaded += (_, _) =>

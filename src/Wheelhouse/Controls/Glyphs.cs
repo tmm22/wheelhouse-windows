@@ -43,11 +43,18 @@ public static class Glyphs
     public const string FlipVertical = "";
     public const string History = "";
     public const string Document = "";
+    /// A picture in a frame (frames and the Frames tab).
+    public const string Frame = "";
+    public const string Cut = "";
+    public const string Shuffle = "";
+    public const string ZoomIn = "";
+    public const string ZoomOut = "";
 
     public static string For(SidebarTab tab) => tab switch
     {
         SidebarTab.Brand => Logo,
         SidebarTab.Elements => Shape,
+        SidebarTab.Frames => Frame,
         SidebarTab.Text => Text,
         _ => Layers,
     };
@@ -57,6 +64,7 @@ public static class Glyphs
         ElementKind.Text => Text,
         ElementKind.Shape => Shape,
         ElementKind.Image => Image,
+        ElementKind.Frame => Frame,
         _ => Logo,
     };
 }

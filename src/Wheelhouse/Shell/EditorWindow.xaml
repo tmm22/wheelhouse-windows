@@ -21,8 +21,9 @@
     <Window.InputBindings>
         <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Brand}" Gesture="Ctrl+1" />
         <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Elements}" Gesture="Ctrl+2" />
-        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Text}" Gesture="Ctrl+3" />
-        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Layers}" Gesture="Ctrl+4" />
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Frames}" Gesture="Ctrl+3" />
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Text}" Gesture="Ctrl+4" />
+        <KeyBinding Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Layers}" Gesture="Ctrl+5" />
         <KeyBinding Command="ApplicationCommands.Redo" Gesture="Ctrl+Shift+Z" />
     </Window.InputBindings>
 
@@ -143,6 +144,19 @@
                 <MenuItem Header="Re_place Image…" Command="shell:EditorCommands.ReplaceImage" />
             </MenuItem>
 
+            <MenuItem Header="F_rame">
+                <MenuItem Header="Add _Frame…" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Frames}"
+                          InputGestureText="Ctrl+3" />
+                <Separator />
+                <MenuItem Header="_Put Photo in Frame" Command="shell:EditorCommands.PutPhotoInFrame" />
+                <MenuItem Header="_Choose Photo for Frame…" Command="shell:EditorCommands.ChoosePhotoForFrame" />
+                <MenuItem Header="{Binding AdjustTitle}" HeaderStringFormat="_{0}" Command="shell:EditorCommands.Crop" />
+                <MenuItem Header="D_etach Photo" Command="shell:EditorCommands.DetachPhoto" />
+                <Separator />
+                <MenuItem Header="_Turn into Frame" Command="shell:EditorCommands.TurnIntoFrame" />
+                <MenuItem Header="Add Cut _Line" Command="shell:EditorCommands.AddCutLine" />
+            </MenuItem>
+
             <MenuItem Header="_View">
                 <MenuItem Header="Zoom _In" Command="shell:EditorCommands.ZoomIn" />
                 <MenuItem Header="Zoom _Out" Command="shell:EditorCommands.ZoomOut" />
@@ -158,11 +172,14 @@
                 <MenuItem Header="S_hapes" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Elements}"
                           InputGestureText="Ctrl+2"
                           IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Elements}}" />
-                <MenuItem Header="_Text" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Text}"
+                <MenuItem Header="F_rames" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Frames}"
                           InputGestureText="Ctrl+3"
+                          IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Frames}}" />
+                <MenuItem Header="_Text" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Text}"
+                          InputGestureText="Ctrl+4"
                           IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Text}}" />
                 <MenuItem Header="_Layers" Command="shell:EditorCommands.ShowSidebarTab" CommandParameter="{x:Static editor:SidebarTab.Layers}"
-                          InputGestureText="Ctrl+4"
+                          InputGestureText="Ctrl+5"
                           IsChecked="{Binding Model.SidebarTab, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static editor:SidebarTab.Layers}}" />
                 <Separator />
                 <MenuItem Header="Show Si_debar" Command="shell:EditorCommands.ToggleSidebar" IsChecked="{Binding IsSidebarVisible, Mode=OneWay}" />

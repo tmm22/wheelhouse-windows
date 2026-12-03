@@ -123,6 +123,46 @@ public partial class PanelXamlBindingTests
     [GeneratedRegex(@"\{Binding (?<owner>Preferences|Library)\.(?<property>[A-Za-z]+)")]
     private static partial Regex SettingsBinding();
 
+    /// The Frames panel and frame inspector are checked like every other panel, including the
+    /// grouped Shape menu's headings and the tiles' and position buttons' templates.
+    [Fact]
+    public void FramePanelBindingsAreChecked()
+    {
+        var inspector = new XamlChecker();
+        inspector.Check(Path.Combine(AppFolder, "Views", "Inspector", "FrameInspector.xaml"));
+        Assert.Empty(inspector.Errors);
+        Assert.Empty(inspector.Unverified);
+        Assert.True(inspector.CheckedBindings > 100, $"Only {inspector.CheckedBindings} frame inspector bindings were checked.");
+
+        var panel = new XamlChecker();
+        panel.Check(Path.Combine(AppFolder, "Views", "Sidebar", "FramesPanel.xaml"));
+        Assert.Empty(panel.Errors);
+        Assert.Empty(panel.Unverified);
+        Assert.True(panel.CheckedBindings >= 12, $"Only {panel.CheckedBindings} Frames panel bindings were checked.");
+    }
+
+    /// Every button, toggle, slider, field and menu in the frame views has a name Narrator reads
+    /// (its own text, a title, or AutomationProperties.Name).
+    [Fact]
+    public void FrameControlsHaveNarratorNames()
+    {
+        string[] named = ["Content", "Title", "Label", "AutomationProperties.Name"];
+        string[] controls = ["Button", "ToggleButton", "CheckBox", "ComboBox", "TextBox", "ChoiceToggle", "ToolButton", "IconButton",
+                             "ValueSlider", "NumberField", "ColorRow", "FontPickerButton"];
+        var missing = new List<string>();
+        foreach (var file in new[] { Path.Combine("Inspector", "FrameInspector.xaml"), Path.Combine("Sidebar", "FramesPanel.xaml") })
+        {
+            var document = XDocument.Load(Path.Combine(AppFolder, "Views", file), LoadOptions.SetLineInfo);
+            foreach (var element in document.Descendants().Where(e => controls.Contains(e.Name.LocalName)))
+            {
+                bool hasName = named.Any(n => element.Attribute(n) is not null) ||
+                               element.Name.LocalName == "IconButton" && element.Attribute("Help") is not null;
+                if (!hasName) missing.Add($"{Path.GetFileName(file)}: <{element.Name.LocalName}> on line {((System.Xml.IXmlLineInfo)element).LineNumber}");
+            }
+        }
+        Assert.Empty(missing);
+    }
+
     [Fact]
     public void TheCheckerCatchesMistakes()
     {
@@ -217,6 +257,8 @@ public partial class PanelXamlBindingTests
         void Visit(XElement element, Type? context, Type? itemType)
         {
             bool isPropertyElement = element.Name.LocalName.Contains('.');
+            // A grouped list's headings bind to WPF's CollectionViewGroup.
+            if (element.Name == Wpf + "GroupStyle.HeaderTemplate") itemType = typeof(CollectionViewGroupStandIn);
             if (element.Name == Wpf + "DataTemplate" && element.Attribute("DataType") is { } dataType)
             {
                 context = TypeFromMarkup(dataType.Value) ?? context;
@@ -348,6 +390,15 @@ public partial class PanelXamlBindingTests
                 ? collection
                 : collection.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
             return enumerable?.GetGenericArguments()[0] ?? (typeof(IEnumerable).IsAssignableFrom(collection) ? typeof(object) : null);
+        }
+
+        /// The public properties of WPF's CollectionViewGroup (which these tests can't load), for
+        /// group heading templates.
+        sealed class CollectionViewGroupStandIn
+        {
+            public object? Name { get; init; }
+            public int ItemCount { get; init; }
+            public IList Items { get; init; } = Array.Empty<object>();
         }
 
         /// Splits "a, b='x, y', c={d, e}" at the commas that aren't inside quotes or braces.

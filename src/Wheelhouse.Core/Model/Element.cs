@@ -81,10 +81,10 @@ public sealed record Element
     public ElementKind Kind => Content.Kind;
 }
 
-public enum ElementKind { Text, Shape, Image, Vector }
+public enum ElementKind { Text, Shape, Image, Vector, Frame }
 
 /// What an element shows. Exactly one of <see cref="TextContent"/>, <see cref="ShapeContent"/>,
-/// <see cref="ImageContent"/> or <see cref="VectorContent"/>.
+/// <see cref="ImageContent"/>, <see cref="VectorContent"/> or <see cref="FrameContent"/>.
 public abstract record ElementContent
 {
     public abstract ElementKind Kind { get; }

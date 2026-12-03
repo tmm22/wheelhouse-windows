@@ -16,6 +16,17 @@ public enum CanvasDragKind
     Pan,
     /// Cropping an image on the canvas: a crop edge or corner, the picture's corner, or the picture itself.
     Crop,
+    /// Moving or zooming the photo in a frame (adjust mode).
+    FramePhoto,
+}
+
+/// What a press does while a frame's photo is being adjusted (see <see cref="CanvasController.FramePhotoHitAt"/>).
+public readonly record struct FramePhotoHit(bool IsScale, Handle Corner)
+{
+    /// One of the photo's round corner handles: zooms it, keeping the opposite corner in place.
+    public static FramePhotoHit Scale(Handle corner) => new(true, corner);
+    /// Anywhere on the photo or the frame: slides the photo.
+    public static FramePhotoHit Pan => new(false, default);
 }
 
 /// What a press does in crop mode.
@@ -99,6 +110,9 @@ public sealed class CanvasController : IDisposable
     /// Cropping: <paramref name="Start"/> is in the element's own space, <paramref name="Layout"/>
     /// is the crop when the drag began.
     sealed record CropDrag(CropHit Hit, PointD Start, Element Original, CropLayout Layout) : DragState;
+    /// Moving or zooming a frame's photo: <paramref name="Start"/> is in the frame's own space,
+    /// <paramref name="Rect"/> is where the whole photo was and <paramref name="Box"/> the window box it is placed in.
+    sealed record FramePhotoDrag(FramePhotoHit Hit, PointD Start, Element Original, RectD Rect, RectD Box) : DragState;
 
     readonly Action _zoomToFit, _zoomIn, _zoomOut, _commitText;
     readonly Action<double> _zoomTo;
@@ -115,6 +129,10 @@ public sealed class CanvasController : IDisposable
     List<RectD> _snapRects = [];
     readonly List<SpacingMeasurement> _spacing = [];
     bool _dropHighlight;
+    /// Frame a dragged photo would go into if dropped now.
+    Guid? _frameDropTargetId;
+    /// The photo being dragged over a frame (from the canvas), shown inside it as a preview.
+    Guid? _frameDropImageId;
     bool _spaceHeld;
     PointD _lastView;
     bool _hasLastView;
@@ -183,6 +201,7 @@ public sealed class CanvasController : IDisposable
         MarqueeDrag => CanvasDragKind.Marquee,
         PanDrag => CanvasDragKind.Pan,
         CropDrag => CanvasDragKind.Crop,
+        FramePhotoDrag => CanvasDragKind.FramePhoto,
         _ => CanvasDragKind.None,
     };
 
@@ -211,15 +230,45 @@ public sealed class CanvasController : IDisposable
     /// Elements changing in the current drag. The painter caches everything else.
     public IReadOnlySet<Guid> LiveElementIds => _liveIds;
 
-    /// Something is being dragged over the canvas (outlines the artboard).
+    /// Something is being dragged over the canvas (outlines the artboard). Turning it off also
+    /// forgets the frame a dragged photo was over.
     public bool DropHighlight
     {
         get => _dropHighlight;
         set
         {
+            if (!value && _frameDropImageId is null && _frameDropTargetId is not null)
+            {
+                _frameDropTargetId = null;
+                Invalidate();
+            }
             if (_dropHighlight == value) return;
             _dropHighlight = value;
             Invalidate();
+        }
+    }
+
+    /// The frame a dragged photo (from the canvas, Explorer or another app) goes into if dropped
+    /// now: outlined, with a hint.
+    public Guid? FrameDropTargetId => _frameDropTargetId;
+
+    /// The design as the canvas shows it: while a photo on the canvas is dragged over a frame, the
+    /// frame shows it inside and the photo itself fades.
+    public Design DisplayedDesign
+    {
+        get
+        {
+            var design = Model.Design;
+            if (_frameDropTargetId is not { } target || _frameDropImageId is not { } imageId ||
+                design.FindElement(target) is not { Content: FrameContent frame } ||
+                design.FindElement(imageId) is not { Content: ImageContent image })
+            {
+                return design;
+            }
+            var preview = design.Copy();
+            preview.FindElement(target)!.Content = FrameConversion.Filling(frame, FrameConversion.PhotoFrom(image));
+            preview.FindElement(imageId)!.Opacity *= 0.35;
+            return preview;
         }
     }
 
@@ -255,7 +304,7 @@ public sealed class CanvasController : IDisposable
     /// Whether the pointer is outside the view during a drag, so the host should keep calling
     /// <see cref="Autoscroll"/> on a timer.
     public bool WantsAutoscroll =>
-        _drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag or CropDrag && _hasLastView && IsOutsideView(_lastView);
+        _drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag or CropDrag or FramePhotoDrag && _hasLastView && IsOutsideView(_lastView);
 
     // MARK: - Coordinates and geometry (also used by the automated walkthrough)
 
@@ -273,8 +322,9 @@ public sealed class CanvasController : IDisposable
         {
             var element = selected[0];
             if (element.Id == Model.EditingTextId) return null;
-            // The image being cropped shows the crop's own handles instead (see CropHitAt).
-            if (element.Id == Model.CroppingImage?.Id) return null;
+            // The image being cropped shows the crop's own handles instead (see CropHitAt), and a
+            // frame being adjusted its photo's (see FramePhotoHitAt).
+            if (element.Id == Model.CroppingImage?.Id || element.Id == Model.AdjustingFrame?.Id) return null;
             if (element.IsLocked) return new SelectionChrome(selected, false, element.BoundingBox, [], element.Rotation, null, null, element);
             var t = CanvasGeometry.BoxTransform(element);
             var handles = CanvasGeometry.Handles(element)
@@ -406,6 +456,56 @@ public sealed class CanvasController : IDisposable
         return full.Contains(local) ? CropHit.Pan : null;
     }
 
+    /// What a press at a design point does while a frame's photo is being adjusted: the photo's
+    /// round corner handles zoom it, anywhere on the photo or the frame slides it. Null outside
+    /// (which finishes adjusting), or when nothing is being adjusted.
+    public FramePhotoHit? FramePhotoHitAt(PointD designPoint, PointerKind? kind = null)
+    {
+        if (Model.AdjustingFrame is not { Content: FrameContent { Photo: { } photo } frame } element) return null;
+        var metrics = HandleMetrics.For(kind ?? _pointerKind);
+        double radius = metrics.HitRadius * Viewport.OnePixel;
+        var local = designPoint.Applying(element.Transform.Inverted());
+        var rect = FrameGeometry.PhotoRect(photo, FrameGeometry.LayoutFor(frame, element.Frame.Size).WindowBox);
+        Handle? best = null;
+        double bestDistance = double.MaxValue;
+        foreach (var corner in CropGeometry.Corners)
+        {
+            // Corner distances are measured on the page, so a flipped or scaled frame doesn't change them.
+            double d = CropGeometry.HandlePoint(corner, rect).Applying(element.Transform).DistanceTo(designPoint);
+            if (d <= radius && d < bestDistance)
+            {
+                best = corner;
+                bestDistance = d;
+            }
+        }
+        if (best is { } scale) return FramePhotoHit.Scale(scale);
+        return rect.Contains(local) || element.Contains(designPoint) ? FramePhotoHit.Pan : null;
+    }
+
+    /// Where a corner handle of the adjusted photo is, in design coordinates (null when no frame's photo is being adjusted).
+    public PointD? FramePhotoCorner(Handle corner)
+    {
+        if (Model.AdjustingFrame is not { Content: FrameContent { Photo: { } photo } frame } element) return null;
+        var rect = FrameGeometry.PhotoRect(photo, FrameGeometry.LayoutFor(frame, element.Frame.Size).WindowBox);
+        return CropGeometry.HandlePoint(corner, rect).Applying(element.Transform);
+    }
+
+    /// The top-most frame under a design point that a photo can go into.
+    public Element? FrameTarget(PointD designPoint, Guid? excluding = null)
+    {
+        var elements = Model.Design.Elements;
+        for (int i = elements.Count - 1; i >= 0; i--)
+        {
+            var element = elements[i];
+            if (element is { Kind: ElementKind.Frame, IsHidden: false, IsLocked: false } && element.Id != excluding &&
+                element.Contains(designPoint))
+            {
+                return element;
+            }
+        }
+        return null;
+    }
+
     /// Where a handle of the selection is, in design coordinates (null if it isn't shown).
     public PointD? HandlePoint(Handle handle) =>
         Chrome()?.Handles.Where(h => h.Handle == handle).Select(h => (PointD?)h.Point).FirstOrDefault();
@@ -455,6 +555,29 @@ public sealed class CanvasController : IDisposable
             Model.EndCropping();
         }
 
+        // Adjusting a frame's photo: its corners zoom, dragging slides it; a double-click or a click
+        // anywhere else finishes.
+        if (Model.AdjustingFrame is { Content: FrameContent { Photo: { } photo } frame } adjusting)
+        {
+            if (FramePhotoHitAt(p, kind) is { } photoHit)
+            {
+                if (clickCount >= 2)
+                {
+                    Model.EndAdjustingFrame();
+                    return;
+                }
+                var box = FrameGeometry.LayoutFor(frame, adjusting.Frame.Size).WindowBox;
+                Model.BeginInteraction();
+                _drag = new FramePhotoDrag(photoHit, p.Applying(adjusting.Transform.Inverted()), adjusting,
+                                           FrameGeometry.PhotoRect(photo, box), box);
+                _liveIds = new HashSet<Guid> { adjusting.Id };
+                UpdateCursor();
+                Invalidate();
+                return;
+            }
+            Model.EndAdjustingFrame();
+        }
+
         bool extending = modifiers.HasFlag(CanvasModifiers.Shift) || modifiers.HasFlag(CanvasModifiers.Control);
 
         if (clickCount == 2 && ElementAt(p, kind) is { } target)
@@ -470,6 +593,20 @@ public sealed class CanvasController : IDisposable
             {
                 if (EditorModel.CanCrop(target)) Model.BeginCropping(target.Id);
                 else Model.Select(target.Id);
+                return;
+            }
+            // Double-clicking a frame adjusts its photo, or asks for one when it's empty.
+            if (target is { Kind: ElementKind.Frame, IsLocked: false })
+            {
+                if (EditorModel.CanAdjustFrame(target))
+                {
+                    Model.BeginAdjustingFrame(target.Id);
+                }
+                else
+                {
+                    Model.Select(target.Id);
+                    Model.ChoosePhoto(target.Id);
+                }
                 return;
             }
         }
@@ -548,13 +685,23 @@ public sealed class CanvasController : IDisposable
         }
         Remember(viewPoint, modifiers);
         var state = _drag;
+        var (dropTarget, dropImage) = (_frameDropTargetId, _frameDropImageId);
         ClearDrag();
         bool shift = modifiers.HasFlag(CanvasModifiers.Shift), control = modifiers.HasFlag(CanvasModifiers.Control);
         switch (state)
         {
+            case MoveDrag when dropTarget is { } target && dropImage is { } image:
+                // Dropped on a frame: the photo goes in (one undo step) instead of moving.
+                Model.CancelInteraction();
+                Model.PutImage(image, target);
+                Announced?.Invoke(this, "Photo put in frame");
+                break;
             case MoveDrag move:
                 Model.EndInteraction(move.Duplicated ? "Duplicate" : "Move");
                 AnnounceGeometry(move.Duplicated ? "Duplicated" : "Moved");
+                break;
+            case FramePhotoDrag:
+                Model.EndInteraction("Move Photo");
                 break;
             case ResizeDrag:
                 Model.EndInteraction("Resize");
@@ -611,7 +758,7 @@ public sealed class CanvasController : IDisposable
         ClearDrag();
         switch (state)
         {
-            case MoveDrag or ResizeDrag or RotateDrag or CropDrag:
+            case MoveDrag or ResizeDrag or RotateDrag or CropDrag or FramePhotoDrag:
                 Model.CancelInteraction();
                 break;
             case MarqueeDrag marquee:
@@ -629,7 +776,7 @@ public sealed class CanvasController : IDisposable
     {
         if (modifiers == _lastModifiers) return;
         _lastModifiers = modifiers;
-        if (_drag is MoveDrag or ResizeDrag or RotateDrag or CropDrag && _hasLastView) ApplyDrag(_lastView, modifiers);
+        if (_drag is MoveDrag or ResizeDrag or RotateDrag or CropDrag or FramePhotoDrag && _hasLastView) ApplyDrag(_lastView, modifiers);
     }
 
     /// Scrolls towards the pointer while it is outside the view during a drag and re-applies the
@@ -661,7 +808,7 @@ public sealed class CanvasController : IDisposable
             }
             Viewport.ScrollBy(dx, dy);
         }
-        if (_drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag or CropDrag && _hasLastView) ApplyDrag(_lastView, _lastModifiers);
+        if (_drag is MoveDrag or ResizeDrag or RotateDrag or MarqueeDrag or CropDrag or FramePhotoDrag && _hasLastView) ApplyDrag(_lastView, _lastModifiers);
     }
 
     /// Two-finger gesture: pans by the fingers' movement and zooms by <paramref name="scale"/> about
@@ -695,6 +842,8 @@ public sealed class CanvasController : IDisposable
         _marquee = null;
         _badge = null;
         _liveIds = NoIds;
+        _frameDropTargetId = null;
+        _frameDropImageId = null;
     }
 
     // MARK: - Dragging
@@ -786,6 +935,20 @@ public sealed class CanvasController : IDisposable
                 });
                 _spacing.Clear();
                 _spacing.AddRange(SpacingGuides.Measurements(move.Bounds.OffsetBy(dx, dy), _snapRects, Model.Design.Bounds, 0.5 * px));
+                // A single photo dragged over a frame goes into it on release.
+                if (move.Originals.Count == 1 && !move.Duplicated && move.Originals.Keys.First() is var movingId &&
+                    Model.Design.FindElement(movingId)?.Kind == ElementKind.Image && FrameTarget(p, excluding: movingId) is { } frameTarget)
+                {
+                    _frameDropTargetId = frameTarget.Id;
+                    _frameDropImageId = movingId;
+                    _guides.Clear();
+                    _spacing.Clear();
+                }
+                else
+                {
+                    _frameDropTargetId = null;
+                    _frameDropImageId = null;
+                }
                 var unit = Model.Unit;
                 _badge = new CanvasBadge($"{Format(unit.FromPixels(move.Bounds.MinX + dx), unit)}, {Format(unit.FromPixels(move.Bounds.MinY + dy), unit)}", viewPoint);
                 break;
@@ -872,6 +1035,40 @@ public sealed class CanvasController : IDisposable
                     CropHitKind.Scale => new CanvasBadge(Size(changed.Image), viewPoint),
                     _ => null,
                 };
+                break;
+            }
+
+            case FramePhotoDrag photoDrag:
+            {
+                // Adjusting ended some other way mid-drag (the inspector's Done, a menu): stop changing the photo.
+                if (Model.AdjustingFrame?.Id != photoDrag.Original.Id) break;
+                if (photoDrag.Original.Content is not FrameContent { Photo: { } photo } frame) break;
+                var rect = photoDrag.Rect;
+                if (!(rect.Width > 0 && rect.Height > 0)) break;
+                var local = p.Applying(photoDrag.Original.Transform.Inverted());
+                RectD target;
+                if (photoDrag.Hit.IsScale)
+                {
+                    // The opposite corner stays put; the photo keeps its proportions.
+                    var s = photoDrag.Hit.Corner.Signs();
+                    var anchor = new PointD(s.X < 0 ? rect.MaxX : rect.MinX, s.Y < 0 ? rect.MaxY : rect.MinY);
+                    double f = Math.Max(0.05, Math.Max(Math.Abs(local.X - anchor.X) / rect.Width, Math.Abs(local.Y - anchor.Y) / rect.Height));
+                    double w = rect.Width * f, h = rect.Height * f;
+                    target = new RectD(s.X < 0 ? anchor.X - w : anchor.X, s.Y < 0 ? anchor.Y - h : anchor.Y, w, h);
+                }
+                else
+                {
+                    target = rect.OffsetBy(local.X - photoDrag.Start.X, local.Y - photoDrag.Start.Y);
+                }
+                var placed = FrameGeometry.Placing(photo, target, photoDrag.Box);
+                var id = photoDrag.Original.Id;
+                Model.UpdateInteraction(design =>
+                {
+                    if (design.FindElement(id) is { Content: FrameContent current }) current.Photo = placed.Copy();
+                });
+                _badge = photoDrag.Hit.IsScale
+                    ? new CanvasBadge($"{(int)Math.Round(placed.Zoom * 100, MidpointRounding.AwayFromZero)}%", viewPoint)
+                    : null;
                 break;
             }
 
@@ -968,6 +1165,7 @@ public sealed class CanvasController : IDisposable
             RotateDrag => CanvasCursor.Rotate,
             MarqueeDrag => CanvasCursor.Arrow,
             CropDrag crop => CropCursor(crop.Hit, crop.Original.Rotation),
+            FramePhotoDrag photoDrag => FramePhotoCursor(photoDrag.Hit, photoDrag.Original.Rotation),
             _ => _spaceHeld ? CanvasCursor.Pan : HoverCursor(),
         };
         SetCursor(cursor);
@@ -981,6 +1179,10 @@ public sealed class CanvasController : IDisposable
         {
             return CropHitAt(p) is { } cropHit ? CropCursor(cropHit, cropping.Rotation) : CanvasCursor.Arrow;
         }
+        if (Model.AdjustingFrame is { } adjusting)
+        {
+            return FramePhotoHitAt(p) is { } photoHit ? FramePhotoCursor(photoHit, adjusting.Rotation) : CanvasCursor.Arrow;
+        }
         if (HandleAt(p) is { } hit)
         {
             return hit.IsRotate ? CanvasCursor.Rotate : ResizeCursor(hit.Handle, Chrome()?.Angle ?? 0);
@@ -991,6 +1193,10 @@ public sealed class CanvasController : IDisposable
     /// Resize cursors on the crop's edges and corners and on the picture's corners, a hand over the picture.
     static CanvasCursor CropCursor(CropHit hit, double rotationDegrees) =>
         hit.Kind == CropHitKind.Pan ? CanvasCursor.Pan : ResizeCursor(hit.Handle, rotationDegrees);
+
+    /// A resize cursor on the photo's corners, a hand over the photo.
+    static CanvasCursor FramePhotoCursor(FramePhotoHit hit, double rotationDegrees) =>
+        hit.IsScale ? ResizeCursor(hit.Corner, rotationDegrees) : CanvasCursor.Pan;
 
     /// The standard resize cursor closest to a handle's direction once the element is rotated.
     public static CanvasCursor ResizeCursor(Handle handle, double rotationDegrees)
@@ -1035,6 +1241,12 @@ public sealed class CanvasController : IDisposable
                     Model.EndCropping();
                     return true;
                 }
+                if (Model.AdjustingFrameId is not null)
+                {
+                    // Escape finishes adjusting, keeping the photo where it is (as on the Mac).
+                    Model.EndAdjustingFrame();
+                    return true;
+                }
                 if (!Model.HasSelection) return false;
                 Model.DeselectAll();
                 AnnounceSelection();
@@ -1051,6 +1263,13 @@ public sealed class CanvasController : IDisposable
                     // While cropping, the arrow keys slide the picture behind the crop.
                     double step = shift ? 10 : 1;
                     Model.NudgeCrop(dx * step, dy * step);
+                    return true;
+                }
+                if (Model.AdjustingFrame is not null)
+                {
+                    // While adjusting, the arrow keys slide the photo inside the frame.
+                    double step = shift ? 10 : 1;
+                    Model.NudgeFramePhoto(dx * step, dy * step);
                     return true;
                 }
                 if (Model.SelectedElements.Any(e => !e.IsLocked))
@@ -1081,6 +1300,11 @@ public sealed class CanvasController : IDisposable
                     Model.EndCropping();
                     return true;
                 }
+                if (Model.AdjustingFrameId is not null)
+                {
+                    Model.EndAdjustingFrame();
+                    return true;
+                }
                 if (!plain) return false;
                 if (Model.SingleSelection is { Kind: ElementKind.Text, IsLocked: false } text)
                 {
@@ -1093,7 +1317,21 @@ public sealed class CanvasController : IDisposable
                     Model.BeginCropping(image.Id);
                     return true;
                 }
+                // Enter on a frame adjusts its photo, or asks for one when it's empty.
+                if (Model.SingleSelection is { Kind: ElementKind.Frame, IsLocked: false } frame)
+                {
+                    if (EditorModel.CanAdjustFrame(frame)) Model.BeginAdjustingFrame(frame.Id);
+                    else Model.ChoosePhoto(frame.Id);
+                    return true;
+                }
                 return false;
+
+            case CanvasKey.Plus or CanvasKey.Minus:
+                // While adjusting, + and − zoom the photo; otherwise they are left to the window (zoom).
+                if (Model.AdjustingFrame is null || (modifiers & (CanvasModifiers.Control | CanvasModifiers.Alt)) != 0) return false;
+                if (_drag is not null) return true;
+                Model.ZoomFramePhoto(key == CanvasKey.Plus ? 1.1 : 1 / 1.1);
+                return true;
 
             case CanvasKey.Tab:
             {
@@ -1153,13 +1391,49 @@ public sealed class CanvasController : IDisposable
         DragPayload.IsPayload(data.Text()) ||
         (data.HasFiles ? !data.FilePaths().Any(IsDesignFile) : ElementClipboard.CanPaste(data));
 
-    /// Drops dragged content where it lands: sidebar items, image and SVG files (linked when they
-    /// come from the logo folder), Wheelhouse elements or other apps' data. Returns false when
-    /// nothing was added; dropped .wheelhouse files are left to the window, which opens them.
+    /// Whether a drag carries one photo that can go into a frame: a picture file (not an SVG), or
+    /// picture data from another app.
+    public static bool CarriesPhoto(IPasteboard data)
+    {
+        if (data.HasFiles)
+        {
+            var files = data.FilePaths();
+            return files.Count == 1 && EditorModel.IsPhotoFile(files[0]);
+        }
+        return data.HasImage && !data.HasElements && !data.HasSvg;
+    }
+
+    /// Something is being dragged over the canvas at <paramref name="viewPoint"/>: a photo over a
+    /// frame outlines the frame, as it will go in when dropped.
+    public void DragOver(PointD viewPoint, IPasteboard data)
+    {
+        DropHighlight = true;
+        var target = CarriesPhoto(data) ? FrameTarget(Viewport.ToDesign(viewPoint))?.Id : null;
+        if (target == _frameDropTargetId) return;
+        _frameDropTargetId = target;
+        Invalidate();
+    }
+
+    /// Drops dragged content where it lands: a photo onto a frame goes into it; otherwise sidebar
+    /// items, image and SVG files (linked when they come from the logo folder), Wheelhouse elements
+    /// or other apps' data. Returns false when nothing was added; dropped .wheelhouse files are left
+    /// to the window, which opens them.
     public bool Drop(PointD viewPoint, IPasteboard data)
     {
         DropHighlight = false;
+        _frameDropTargetId = null;
         var point = Viewport.ToDesign(viewPoint);
+        if (CarriesPhoto(data) && FrameTarget(point) is { } frame)
+        {
+            bool done = data.HasFiles
+                ? Model.PutPhoto(data.FilePaths()[0], frame.Id)
+                : data.ImageData() is { } image && Model.PutPhoto(image, frame.Id);
+            if (done)
+            {
+                Announced?.Invoke(this, "Photo put in frame");
+                return true;
+            }
+        }
         if (data.Text() is { } text && DragPayload.IsPayload(text)) return DragPayload.Handle(text, Model, point);
         var files = data.FilePaths();
         if (files.Count > 0)
@@ -1300,6 +1574,13 @@ public sealed class CanvasController : IDisposable
                 Invalidate();
                 break;
             case nameof(EditorModel.CropAspect):
+                UpdateCursor();
+                Invalidate();
+                break;
+            case nameof(EditorModel.AdjustingFrameId):
+                Announced?.Invoke(this, Model.AdjustingFrameId is null
+                    ? "Finished adjusting the photo"
+                    : "Adjusting the photo in the frame. Drag it to move it, or drag its corners to zoom. Arrow keys move it, plus and minus zoom. Press Enter when done.");
                 UpdateCursor();
                 Invalidate();
                 break;

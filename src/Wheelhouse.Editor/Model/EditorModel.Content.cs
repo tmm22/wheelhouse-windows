@@ -365,7 +365,8 @@ public sealed partial class EditorModel
     // MARK: - Brand colours
 
     /// Applies a swatch to whatever is selected in the most useful way: text colour, shape fill (or
-    /// line colour), or the artwork's main colour. With nothing selected it sets the background.
+    /// line colour), the artwork's main colour, or a frame's mat, border or fill. With nothing
+    /// selected it sets the background.
     public void ApplySwatch(RGBAColor color)
     {
         if (_selection.Count == 0)
@@ -395,6 +396,12 @@ public sealed partial class EditorModel
                     var colors = vector.Colors;
                     var main = colors.FirstOrDefault(c => c.SwatchKey != RGBAColor.Black.SwatchKey, colors.FirstOrDefault());
                     if (colors.Count > 0) vector.ReplaceColor(main, color);
+                    break;
+                case FrameContent frame:
+                    // The most visible colour: the mat, else the border, else the fill.
+                    if (frame.Mat is { } mat) mat.Color = color;
+                    else if (frame.Border is { } border) border.Color = color;
+                    else frame.Fill = color;
                     break;
             }
         });

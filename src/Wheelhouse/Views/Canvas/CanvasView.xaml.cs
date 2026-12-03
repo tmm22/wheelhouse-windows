@@ -606,6 +606,9 @@ public partial class CanvasView : UserControl
         Key.PageUp => CanvasKey.PageUp,
         Key.PageDown => CanvasKey.PageDown,
         Key.Space => CanvasKey.Space,
+        // + and − zoom the photo while adjusting it in a frame.
+        Key.OemPlus or Key.Add => CanvasKey.Plus,
+        Key.OemMinus or Key.Subtract => CanvasKey.Minus,
         _ => null,
     };
 
@@ -692,7 +695,8 @@ public partial class CanvasView : UserControl
             return;
         }
         e.Effects = e.AllowedEffects.HasFlag(DragDropEffects.Copy) ? DragDropEffects.Copy : e.AllowedEffects & (DragDropEffects.Move | DragDropEffects.Link);
-        Controller.DropHighlight = true;
+        // Highlights the canvas, or the frame a photo would go into.
+        Controller.DragOver(ToPoint(e.GetPosition(Surface)), board);
         e.Handled = true;
     }
 

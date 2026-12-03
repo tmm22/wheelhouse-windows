@@ -32,6 +32,11 @@ static class CanvasMenuBuilder
     {
         CanvasMenuCommand.EditText => EditorCommands.EditText,
         CanvasMenuCommand.Crop => EditorCommands.Crop,
+        CanvasMenuCommand.ChoosePhotoForFrame => EditorCommands.ChoosePhotoForFrame,
+        CanvasMenuCommand.DetachPhoto => EditorCommands.DetachPhoto,
+        CanvasMenuCommand.AddCutLine => EditorCommands.AddCutLine,
+        CanvasMenuCommand.TurnIntoFrame => EditorCommands.TurnIntoFrame,
+        CanvasMenuCommand.PutPhotoInFrame => EditorCommands.PutPhotoInFrame,
         CanvasMenuCommand.RemoveBackground => EditorCommands.RemoveBackground,
         CanvasMenuCommand.OpenCutoutStudio => EditorCommands.CutoutStudio,
         CanvasMenuCommand.Cut => ApplicationCommands.Cut,
@@ -53,6 +58,11 @@ static class CanvasMenuBuilder
     {
         CanvasMenuCommand.EditText => "Edit Te_xt",
         CanvasMenuCommand.Crop => "_" + item.Title,
+        CanvasMenuCommand.ChoosePhotoForFrame => item.Title.StartsWith("Replace", StringComparison.Ordinal) ? "Re_place Photo…" : "C_hoose Photo…",
+        CanvasMenuCommand.DetachPhoto => "D_etach Photo",
+        CanvasMenuCommand.AddCutLine => "Add C_ut Line",
+        CanvasMenuCommand.TurnIntoFrame => "Turn _into Frame",
+        CanvasMenuCommand.PutPhotoInFrame => "Put P_hoto in Frame",
         CanvasMenuCommand.RemoveBackground => "_Remove Background",
         CanvasMenuCommand.OpenCutoutStudio => "Open C_ut-out Studio…",
         CanvasMenuCommand.Cut => "Cu_t",

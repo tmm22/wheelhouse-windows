@@ -12,6 +12,7 @@ using SkiaSharp;
 using Wheelhouse.Controls;
 using Wheelhouse.Core;
 using Wheelhouse.Editor;
+using Wheelhouse.Editor.Panels;
 using Wheelhouse.Shell;
 using Wheelhouse.Views.Canvas;
 using Wheelhouse.Views.Cutout;
@@ -28,7 +29,7 @@ namespace Wheelhouse.Automation;
 ///
 /// Builds a demo design (logo and photo from the logo folder, a text style, a star), captures each
 /// window state to PNG, drives the canvas with simulated pointer and keyboard input and checks the
-/// results (including text effects and curved text), checks the Brand panel catches up with logos added while it was hidden and that open
+/// results (including text effects, curved text and frames), checks the Brand panel catches up with logos added while it was hidden and that open
 /// designs are remembered for the next launch, opens the colour picker, exports the design, then
 /// closes everything without asking to save and exits with code 0, or 1 when a check failed.
 /// <c>log.txt</c> in the folder lists every check.
@@ -127,6 +128,7 @@ sealed class Walkthrough
                 await Step("13 spacing guides", SpacingGuidesAsync);
                 await Step("14 crop", CropOnCanvasAsync);
                 await Step("15 text effects", TextEffectsAsync);
+                await Step("16 frames", FramesAsync);
             }
             await Step("Cut-out Studio session", CutoutSessionAsync, timeoutSeconds: 300);
             await Step("save and reload", SaveAndReloadAsync);
@@ -694,6 +696,214 @@ sealed class Walkthrough
         model.Redo();
         _log.Check("redo curves it again", E(text.Id)?.Frame == curved.Frame, () => $"{E(text.Id)?.Frame} vs {curved.Frame}");
         await Pause(0.3);
+    }
+
+    /// Frames, as on the Mac (its frameChecks): a sample photo and a circle frame away from it; the
+    /// photo dragged onto the frame goes in as one "Put Photo in Frame" step; double-click adjusts,
+    /// dragging slides the photo, + zooms and Enter finishes; the Captioned Print tile in the Frames
+    /// panel (pressed the way Narrator does) restyles the frame and keeps the photo; the inspector's
+    /// Border check box adds a border, coloured orange. Then Detach, Turn into Frame and Add Cut
+    /// Line are each checked and undone, and undo steps back to the design as it was.
+    async Task FramesAsync()
+    {
+        ResetCanvas();
+        var model = Model;
+        var controller = EditorCanvas!.Controller;
+        var before = model.Design;
+        string Names(IEnumerable<Element> elements) => string.Join(", ", elements.Select(e => $"{e.Name}/{e.Kind}"));
+        model.DeselectAll();
+
+        // Ctrl+3 shows the Frames panel; Ctrl+Alt+P (Put Photo in Frame) gives way while typing.
+        var ctrl3 = _window!.InputBindings.OfType<KeyBinding>()
+            .FirstOrDefault(b => b.Gesture is KeyGesture { Key: Key.D3, Modifiers: ModifierKeys.Control });
+        if (ctrl3?.Command is RoutedCommand show) show.Execute(ctrl3.CommandParameter, _window);
+        _log.Check("Ctrl+3 shows the Frames panel", model.SidebarTab == SidebarTab.Frames, () => $"tab {model.SidebarTab}");
+        _log.Check("Ctrl+Alt+P puts a photo in a frame",
+                   EditorCommands.PutPhotoInFrame.InputGestures.OfType<TypingSafeKeyGesture>()
+                       .Any(g => g.Key == Key.P && g.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)),
+                   () => "no typing-safe Ctrl+Alt+P gesture");
+        model.SidebarTab = SidebarTab.Frames;
+        await Pause(0.6);
+        var panel = Descendant<FramesPanel>(_window, p => p.IsVisible);
+        var tiles = new List<Button>();
+        if (panel is not null) CollectButtons(panel, tiles, name => name.EndsWith(" frame", StringComparison.Ordinal));
+        _log.Check("Frames panel shows 77 frames with Narrator names", tiles.Count == FramePreset.All.Count && tiles.Count == 77,
+                   () => $"{tiles.Count} tiles");
+
+        // A made-up landscape photo, and a circle frame away from it.
+        model.ImportData(FramePreviews.SamplePhoto, "Sample photo", new PointD(300, 560));
+        await Pause(0.3);
+        if (model.SingleSelection is not { Kind: ElementKind.Image } photo)
+        {
+            _log.Fail("sample photo added", Describe(model.Selection));
+            return;
+        }
+        var photoAsset = ((ImageContent)photo.Content).AssetId;
+        model.DeselectAll();
+        model.AddFrame(FramePreset.Preset("circle")!, new PointD(820, 300));
+        await Pause(0.3);
+        if (model.SingleSelection is not { Content: FrameContent empty } added)
+        {
+            _log.Fail("adding a frame", Describe(model.Selection));
+            return;
+        }
+        _log.Check("adding a frame selects an empty frame", empty.Photo is null && added.Name == "Circle Frame", () => added.Name);
+        _log.Check("add frame undo name", Undo.UndoActionName == "Add Frame", () => $"“{Undo.UndoActionName}”");
+
+        // Drag the photo onto the frame: it previews inside (held for the screenshot), then goes in on release.
+        model.Selection = new HashSet<Guid> { photo.Id };
+        var token = Undo.StateToken;
+        var from = controller.DesignToView(HitPoint(photo));
+        var to = controller.DesignToView(added.Center);
+        controller.PointerDown(from, CanvasModifiers.None, 1, PointerKind.Mouse);
+        for (int i = 1; i <= 12; i++)
+        {
+            double t = i / 12.0;
+            controller.PointerMove(new PointD(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t), CanvasModifiers.None, PointerKind.Mouse);
+        }
+        _log.Check("a photo dragged over a frame targets it", controller.FrameDropTargetId == added.Id,
+                   () => $"target {controller.FrameDropTargetId?.ToString() ?? "none"}");
+        await Snapshot(_window, "16-frame-drop.png");
+        controller.PointerUp(to, CanvasModifiers.None, PointerKind.Mouse);
+        await Pause(0.3);
+        var filled = E(added.Id)?.Content as FrameContent;
+        _log.Check("dropping a photo on a frame puts it in",
+                   filled?.Photo?.AssetId == photoAsset && E(photo.Id) is null && model.Selection.SetEquals([added.Id]),
+                   () => $"photo {filled?.Photo?.AssetId}, image {(E(photo.Id) is null ? "gone" : "still there")}, {Describe(model.Selection)}");
+        _log.Check("drop undo name", Undo.UndoActionName == "Put Photo in Frame", () => $"“{Undo.UndoActionName}”");
+        model.Undo();
+        bool oneStep = Undo.StateToken == token && E(photo.Id) is not null && (E(added.Id)?.Content as FrameContent)?.Photo is null;
+        model.Redo();
+        _log.Check("putting the photo in is one undo step", oneStep && (E(added.Id)?.Content as FrameContent)?.Photo is not null,
+                   () => $"after one undo: {Names(model.Design.Elements)}");
+
+        // Double-click to adjust; dragging slides the photo inside; + zooms; Enter finishes.
+        var center = added.Center;
+        Click(center);
+        Click(center, clicks: 2);
+        _log.Check("double-click adjusts the frame's photo", model.AdjustingFrameId == added.Id,
+                   () => $"adjusting {model.AdjustingFrameId?.ToString() ?? "nothing"}");
+        var grab = controller.DesignToView(center);
+        controller.PointerDown(grab, CanvasModifiers.None, 1, PointerKind.Mouse);
+        for (int i = 1; i <= 8; i++) controller.PointerMove(new PointD(grab.X + i * 5, grab.Y), CanvasModifiers.None, PointerKind.Mouse);
+        await Snapshot(_window, "16b-frame-adjust.png");
+        controller.PointerUp(new PointD(grab.X + 40, grab.Y), CanvasModifiers.None, PointerKind.Mouse);
+        var slid = (E(added.Id)?.Content as FrameContent)?.Photo;
+        _log.Check("dragging slides the photo in the frame", (slid?.FocusX ?? 0.5) < 0.45 && Undo.UndoActionName == "Move Photo",
+                   () => $"focus x {slid?.FocusX}, “{Undo.UndoActionName}”");
+        EditorCanvas.FocusCanvas();
+        bool zoomed = controller.KeyDown(CanvasKey.Plus, CanvasModifiers.None);
+        _log.Check("+ zooms the photo", zoomed && ((E(added.Id)?.Content as FrameContent)?.Photo?.Zoom ?? 1) > 1.05,
+                   () => $"handled {zoomed}, zoom {(E(added.Id)?.Content as FrameContent)?.Photo?.Zoom}");
+        bool finished = controller.KeyDown(CanvasKey.Enter, CanvasModifiers.None);
+        _log.Check("Enter finishes adjusting", finished && model.AdjustingFrameId is null && model.Selection.SetEquals([added.Id]),
+                   () => $"handled {finished}, adjusting {model.AdjustingFrameId?.ToString() ?? "nothing"}, {Describe(model.Selection)}");
+
+        // The Captioned Print tile restyles the selected frame and keeps the photo.
+        var captioned = tiles.FirstOrDefault(t => AutomationProperties.GetName(t) == "Captioned Print frame");
+        bool pressed = captioned is not null && Invoke(captioned);
+        if (!pressed) model.AddFrame(FramePreset.Preset("instant-caption")!);
+        await Pause(0.6);
+        var restyled = E(added.Id)?.Content as FrameContent;
+        _log.Check("the Captioned Print tile restyles the selected frame", pressed && restyled?.Shape.Kind == FrameShapeKind.Rectangle &&
+                   restyled.Mat?.Caption?.Text == "Best day ever" && restyled.Photo?.AssetId == photoAsset,
+                   () => $"pressed {pressed}, shape {restyled?.Shape.Kind}, caption “{restyled?.Mat?.Caption?.Text}”");
+
+        // The inspector's Border check box, then an orange border.
+        await Pause(0.3);
+        var inspector = Descendant<FrameInspector>(_window, i => i.IsVisible);
+        _log.Check("the inspector shows the frame's settings", inspector is not null, () => "no visible FrameInspector");
+        var borderBox = inspector is null ? null : Descendant<CheckBox>(inspector, c => AutomationProperties.GetName(c) == "Frame border");
+        bool toggled = borderBox is not null && Toggle(borderBox);
+        if (!toggled) model.SetFrameBorder(true);
+        model.SetFrameBorderColor(RGBAColor.BrandOrange);
+        await Pause(0.6);
+        var bordered = (E(added.Id)?.Content as FrameContent)?.Border;
+        _log.Check("the Border check box adds an orange border", toggled && bordered?.Color == RGBAColor.BrandOrange && bordered.Width > 0,
+                   () => $"toggled {toggled}, border {bordered?.Color.HexString ?? "none"}");
+        await Snapshot(_window, "16c-frames.png");
+
+        // The Mat & caption section, scrolled into view.
+        var matTitle = inspector is null ? null : Descendant<TextBlock>(inspector, t => t.IsVisible && t.Text == "Mat & caption");
+        if (matTitle is not null)
+        {
+            matTitle.BringIntoView(new Rect(0, 0, 1, 600));
+            await Pause(0.4);
+            await Snapshot(_window, "16d-frame-inspector.png");
+        }
+        var svg = System.Text.Encoding.UTF8.GetString(SvgExporter.ExportData(model.Design));
+        _log.Check("SVG export clips the framed photo", svg.Contains("<clipPath id=\"window-", StringComparison.Ordinal),
+                   () => $"{svg.Length} characters, no window clip");
+
+        // Detach gives the photo back as an image, on top of the emptied frame.
+        var framed = model.Design;
+        model.DetachPhoto(added.Id);
+        await Pause(0.3);
+        var detached = model.SingleSelection;
+        _log.Check("Detach Photo makes an image again",
+                   detached is { Kind: ElementKind.Image, Content: ImageContent { } image } && image.AssetId == photoAsset &&
+                   (E(added.Id)?.Content as FrameContent)?.Photo is null,
+                   () => $"{detached?.Name}/{detached?.Kind}");
+        model.Undo();
+        _log.Check("undo detach puts it back", model.Design == framed, () => Names(model.Design.Elements));
+
+        // A shape turns into a frame of the same outline; a cut line follows a frame.
+        if (Star() is { } star)
+        {
+            model.Selection = new HashSet<Guid> { star.Id };
+            model.TurnSelectionIntoFrame();
+            await Pause(0.3);
+            _log.Check("Turn into Frame makes a custom frame", (E(star.Id)?.Content as FrameContent)?.Shape.Kind == FrameShapeKind.Custom,
+                       () => $"{E(star.Id)?.Kind}");
+            model.Undo();
+            _log.Check("undo turns it back", E(star.Id)?.Kind == ElementKind.Shape, () => $"{E(star.Id)?.Kind}");
+        }
+        else
+        {
+            _log.Fail("Turn into Frame makes a custom frame", "the demo design has no shape");
+        }
+        model.Selection = new HashSet<Guid> { added.Id };
+        model.AddCutLine();
+        await Pause(0.3);
+        var last = model.Design.Elements[^1];
+        _log.Check("Add Cut Line adds an outline on top", last.Name == "Cut Line" && last.Content is VectorContent { Paths: [{ Stroke: not null }, ..] },
+                   () => $"{last.Name}/{last.Kind}");
+        model.Undo();
+
+        // Undo the rest, step by step, back to how the design was. (Each change is its own step on
+        // Windows, so Add Border and Border Colour are two, where the Mac's run loop grouped them.)
+        string[] expected = ["Border Colour", "Add Border", "Change Frame", "Zoom Photo", "Move Photo", "Put Photo in Frame", "Add Frame", "Paste"];
+        var undone = new List<string>();
+        for (int i = 0; i < 12 && expected.Contains(Undo.UndoActionName) && model.Design != before; i++)
+        {
+            undone.Add(Undo.UndoActionName);
+            model.Undo();
+        }
+        _log.Check("undo steps back through the frame changes", undone.SequenceEqual(expected), () => string.Join(", ", undone));
+        _log.Check("undo removes the frame and the sample photo", model.Design == before,
+                   () => $"“{Undo.UndoActionName}”: {Names(model.Design.Elements)}");
+        model.DeselectAll();
+        model.SidebarTab = SidebarTab.Brand;
+        await Pause(0.3);
+    }
+
+    /// Buttons under <paramref name="root"/> whose Narrator name matches, in order.
+    static void CollectButtons(DependencyObject root, List<Button> buttons, Func<string, bool> match)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Button button && match(AutomationProperties.GetName(button))) buttons.Add(button);
+            else CollectButtons(child, buttons, match);
+        }
+    }
+
+    /// Presses <paramref name="button"/> the way Narrator does (its Invoke pattern).
+    static bool Invoke(Button button)
+    {
+        if (UIElementAutomationPeer.CreatePeerForElement(button)?.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke) return false;
+        invoke.Invoke();
+        return true;
     }
 
     /// The effect tiles in the gallery, in order.

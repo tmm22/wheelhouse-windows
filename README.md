@@ -26,6 +26,7 @@ The feature set is the same. Where macOS and Windows do things differently, Whee
 | --- | --- |
 | ⌘ shortcuts | Ctrl shortcuts (Ctrl+Y or Ctrl+Shift+Z to redo). Ctrl+Alt shortcuts give way while you type in a text field, so AltGr characters (@, €, { …) type normally |
 | ⌘K or Return to crop a photo on the canvas | Ctrl+Shift+X or Enter (double-clicking the photo works on both) |
+| Frames panel (⌘3), **Frame ▸ Put Photo in Frame** (⌥⌘P) | Ctrl+3 (Text and Layers move to Ctrl+4 and Ctrl+5) and Ctrl+Alt+P. Drop photos from File Explorer onto a frame. Enter or Ctrl+Shift+X moves and zooms a framed photo (Return or ⌘K on the Mac); + and − zoom it and the arrow keys slide it |
 | Text menu: ⇧⌘X strikethrough, ⇧⌘L/C/R/J alignment | Alt+Shift+5 strikethrough and Alt+Shift+L/C/R/J alignment (Ctrl+Shift+X crops and Ctrl+Shift+R rotates). The rest match with Ctrl for ⌘: Ctrl+B/I/U, Ctrl+Shift+K all caps, Ctrl+Shift+> and < size, Ctrl+Alt+. and , letter spacing, Ctrl+Alt+Up/Down line spacing. They work while you type on the canvas too, except the Ctrl+Alt ones (AltGr) |
 | Option-drag to duplicate | Alt-drag, or Ctrl-drag once the pointer has moved 8 pixels (Ctrl-click also adds to the selection, so a shaky click doesn't make a copy) |
 | Autosave and Versions | Autosave with crash recovery, and **File ▸ Browse Versions…** for earlier saves. Signing out or restarting Windows keeps unsaved designs for the next launch (Windows first offers to go back and save them) |
@@ -36,7 +37,7 @@ The feature set is the same. Where macOS and Windows do things differently, Whee
 | Logo folder `~/Desktop/Production Designs/Logo` | `Desktop\Production Designs\Logo` (changeable in Settings) |
 | VoiceOver labels | Narrator / UI Automation names |
 
-Fonts: documents made on a Mac that use Mac-only fonts (such as Helvetica Neue) show with the closest Windows font. Fonts installed on both (Arial, Georgia, Times New Roman, Verdana…) look the same. Fonts installed "for this user only" work everywhere too, including the font list and text being edited.
+Fonts: documents made on a Mac that use Mac-only fonts (such as Helvetica Neue) show with the closest Windows font. Fonts installed on both (Arial, Georgia, Times New Roman, Verdana…) look the same. Fonts installed "for this user only" work everywhere too, including the font list and text being edited. New letters frames use Impact, and new frame captions Ink Free, where the Mac's Helvetica Neue Condensed Black and Marker Felt aren't installed; frames made on a Mac keep their fonts.
 
 While you edit text on the canvas, letter spacing, outlines, text effects and gradients are hidden until you finish (Windows' text box can't show them); the lines stay exactly where they print. Curved text is typed straight, centred where it sits, and curves again when you finish, as on the Mac.
 

@@ -78,7 +78,8 @@ public sealed class CanvasPainter : IDisposable
     {
         var viewport = _controller.Viewport;
         var model = _controller.Model;
-        var design = model.Design;
+        // A photo dragged over a frame shows inside it.
+        var design = _controller.DisplayedDesign;
         canvas.Clear(Theme.Pasteboard);
         int save = canvas.Save();
         canvas.Scale((float)viewport.DeviceScale);
@@ -87,13 +88,17 @@ public sealed class CanvasPainter : IDisposable
         DrawArtboard(canvas, art, transparent: design.Background is null);
 
         IReadOnlySet<Guid> skipped = model.EditingTextId is { } editing ? new HashSet<Guid> { editing } : new HashSet<Guid>();
-        var options = new RenderOptions { MaxImagePixelSize = MaxImagePixelSize, DrawBackground = false, SkippedElements = skipped };
+        // Empty frames show a placeholder on the canvas (never in exports).
+        var options = new RenderOptions
+        {
+            MaxImagePixelSize = MaxImagePixelSize, DrawBackground = false, SkippedElements = skipped, ShowsFramePlaceholders = true,
+        };
         canvas.Save();
         canvas.Concat(viewport.DesignToView.ToSKMatrix());
         var artDesign = design.Bounds.ToSKRect();
 
         // Parts hanging off the artboard are shown faintly so nothing gets lost.
-        if (design.Elements.Any(e => !e.IsHidden && !design.Bounds.Contains(e.BoundingBox)))
+        if (design.Elements.Any(e => !e.IsHidden && !design.Bounds.Contains(e.Kind == ElementKind.Frame ? Renderer.DrawnBounds(e) : e.BoundingBox)))
         {
             canvas.Save();
             canvas.ClipRect(artDesign, SKClipOperation.Difference);
@@ -203,8 +208,10 @@ public sealed class CanvasPainter : IDisposable
         var selected = model.SelectedElements;
         foreach (var element in selected) StrokePolygon(canvas, ViewCorners(element), 1, accent);
 
-        // Crop mode replaces the selection handles of the image being cropped.
+        // Crop mode replaces the selection handles of the image being cropped, and adjust mode those
+        // of the frame whose photo is being moved or zoomed.
         if (model.CroppingImage is { } cropping) DrawCrop(canvas, cropping, dragging: drag == CanvasDragKind.Crop);
+        else if (model.AdjustingFrame is { } adjusting) DrawFrameAdjust(canvas, adjusting);
 
         if ((drag is CanvasDragKind.None or CanvasDragKind.Pending) && _controller.Chrome() is { } chrome)
         {
@@ -292,7 +299,18 @@ public sealed class CanvasPainter : IDisposable
             canvas.DrawRect(rect, stroke);
         }
 
-        if (_controller.DropHighlight)
+        if (_controller.FrameDropTargetId is { } target && design.FindElement(target) is { Content: FrameContent targetFrame } frameElement)
+        {
+            // The frame's window, outlined, with a hint.
+            var layout = FrameGeometry.LayoutFor(targetFrame, frameElement.Frame.Size);
+            canvas.Save();
+            canvas.Concat(frameElement.Transform.Concat(viewport.DesignToView).ToSKMatrix());
+            using (var outline = Stroke(accent, 3 * (float)viewport.OnePixel)) canvas.DrawPath(layout.Window, outline);
+            canvas.Restore();
+            DrawLabel(canvas, targetFrame.Photo is null ? "Drop to put in frame" : "Drop to replace photo",
+                      viewport.ToView(frameElement.Center), centered: true);
+        }
+        else if (_controller.DropHighlight)
         {
             var art = viewport.ToView(design.Bounds).InsetBy(1.5, 1.5);
             using var stroke = Stroke(accent, 3);
@@ -406,6 +424,48 @@ public sealed class CanvasPainter : IDisposable
             }
         }
         canvas.Restore();
+    }
+
+    // MARK: - Adjusting a frame's photo
+
+    /// The photo's whole extent faded outside the frame's window, its dashed outline and round corner
+    /// handles (to zoom it), and the window outlined. The Mac's drawFrameAdjust.
+    void DrawFrameAdjust(SKCanvas canvas, Element element)
+    {
+        if (element.Content is not FrameContent { Photo: { } photo } frame) return;
+        var viewport = _controller.Viewport;
+        var model = _controller.Model;
+        float px = (float)viewport.OnePixel;
+        var layout = FrameGeometry.LayoutFor(frame, element.Frame.Size);
+        var rect = FrameGeometry.PhotoRect(photo, layout.WindowBox);
+        canvas.Save();
+        canvas.Concat(element.Transform.Concat(viewport.DesignToView).ToSKMatrix());
+        if (ImageStore.Shared.Image(photo.ImageContent, model.Design.Assets, MaxImagePixelSize) is { } image)
+        {
+            canvas.Save();
+            canvas.ClipRect(rect.Union(layout.WindowBox).InsetBy(-2, -2).ToSKRect());
+            canvas.ClipPath(layout.Window, SKClipOperation.Difference, antialias: true);
+            using (var fade = new SKPaint { Color = SKColors.Black.WithAlpha((byte)Math.Round(0.45 * 255)) })
+            {
+                canvas.SaveLayer(fade);
+                Renderer.DrawFramePhoto(image, photo, rect, canvas);
+                canvas.Restore();
+            }
+            canvas.Restore();
+        }
+        using (var dashed = Stroke(Theme.Accent, px))
+        {
+            using var dash = SKPathEffect.CreateDash([4 * px, 3 * px], 0);
+            dashed.PathEffect = dash;
+            canvas.DrawRect(rect.ToSKRect(), dashed);
+        }
+        using (var window = Stroke(Theme.Accent, 2 * px)) canvas.DrawPath(layout.Window, window);
+        canvas.Restore();
+        foreach (var corner in CropGeometry.Corners)
+        {
+            DrawKnob(canvas, viewport.ToView(CropGeometry.HandlePoint(corner, rect).Applying(element.Transform)).ToSKPoint(),
+                     (float)_controller.Metrics.CornerRadius);
+        }
     }
 
     /// The element's (rotated, unflipped) box in view coordinates.

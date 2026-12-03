@@ -1,4 +1,5 @@
 using System.Text;
+using SkiaSharp;
 
 namespace Wheelhouse.Core;
 
@@ -136,9 +137,71 @@ public static class SvgExporter
                         lines.Add("</g>");
                         return lines;
                     }
+                case FrameContent frame:
+                    return FrameLines(frame, size);
                 default:
                     return [];
             }
+        }
+
+        /// A frame: mat, the photo clipped to the window, vignette, details, caption and border.
+        /// Empty frames export only what is drawn (no placeholder).
+        List<string> FrameLines(FrameContent frame, SizeD size)
+        {
+            var layout = FrameGeometry.LayoutFor(frame, size);
+            static string Data(SKPath p) => PathData.FromSKPath(p).SvgString();
+            static string Rule(SKPath p, string attribute) => p.FillType is SKPathFillType.EvenOdd or SKPathFillType.InverseEvenOdd ? $" {attribute}=\"evenodd\"" : "";
+            static string FilledPath(SKPath p, RGBAColor color) => $"<path d=\"{Data(p)}\"{Paint("fill", color)}{Rule(p, "fill-rule")}/>";
+            var lines = new List<string>();
+            if (layout.Mat is { } mat && frame.Mat is { } matStyle) lines.Add(FilledPath(mat, matStyle.Color));
+
+            var inside = new List<string>();
+            var box = layout.WindowBox;
+            if (frame.Fill is { } fill)
+            {
+                var r = layout.WindowFillRect;
+                inside.Add($"<rect x=\"{N(r.MinX)}\" y=\"{N(r.MinY)}\" width=\"{N(r.Width)}\" height=\"{N(r.Height)}\"{Paint("fill", fill)}/>");
+            }
+            if (frame.Photo is { } photo && ImageData(photo.ImageContent) is { } encoded)
+            {
+                var rect = FrameGeometry.PhotoRect(photo, box);
+                bool turned = photo.QuarterTurns % 2 != 0;
+                double w = turned ? rect.Height : rect.Width, h = turned ? rect.Width : rect.Height;
+                var transform = $"translate({N(rect.MidX)} {N(rect.MidY)})";
+                if (photo.FlipX || photo.FlipY) transform += $" scale({(photo.FlipX ? -1 : 1)} {(photo.FlipY ? -1 : 1)})";
+                if (photo.QuarterTurns != 0) transform += $" rotate({photo.QuarterTurns * 90})";
+                inside.Add($"<image transform=\"{transform}\" x=\"{N(-w / 2)}\" y=\"{N(-h / 2)}\" width=\"{N(w)}\" height=\"{N(h)}\" "
+                    + $"preserveAspectRatio=\"none\" xlink:href=\"data:{encoded.Mime};base64,{Convert.ToBase64String(encoded.Data)}\"/>");
+            }
+            if (frame.Vignette > 0 && box.Width > 0 && box.Height > 0)
+            {
+                var id = NextId("vignette-");
+                double alpha = frame.Vignette / 100 * FrameDrawing.VignetteMaxAlpha;
+                defs.Add($"<radialGradient id=\"{id}\" cx=\"0.5\" cy=\"0.5\" r=\"{N(Math.Sqrt(2) / 2, 4)}\">"
+                    + $"<stop offset=\"{N(FrameDrawing.VignetteStart)}\" stop-color=\"#000000\" stop-opacity=\"0\"/>"
+                    + $"<stop offset=\"1\" stop-color=\"#000000\" stop-opacity=\"{N(alpha)}\"/></radialGradient>");
+                inside.Add($"<rect x=\"{N(box.MinX)}\" y=\"{N(box.MinY)}\" width=\"{N(box.Width)}\" height=\"{N(box.Height)}\" fill=\"url(#{id})\"/>");
+            }
+            if (inside.Count > 0)
+            {
+                var id = NextId("window-");
+                defs.Add($"<clipPath id=\"{id}\"><path d=\"{Data(layout.Window)}\"{Rule(layout.Window, "clip-rule")}/></clipPath>");
+                lines.Add($"<g clip-path=\"url(#{id})\">");
+                lines.AddRange(inside.Select(line => "  " + line));
+                lines.Add("</g>");
+            }
+
+            if (layout.Liner is { } liner && frame.Mat?.Liner is { } linerColor) lines.Add(FilledPath(liner, linerColor));
+            foreach (var detail in layout.Details) lines.Add(FilledPath(detail.Path, detail.Color));
+            if (frame.Mat?.Caption is { } caption && layout.CaptionBox is { } captionBox &&
+                FrameDrawing.CaptionLayout(caption, captionBox) is { } placed)
+            {
+                lines.Add($"<g transform=\"translate({N(placed.Origin.X)} {N(placed.Origin.Y)})\">");
+                lines.AddRange(TextLines(placed.Layout.Content, captionBox.Width).Select(line => "  " + line));
+                lines.Add("</g>");
+            }
+            if (layout.Border is { } border && frame.Border is { } borderStyle) lines.Add(FilledPath(border, borderStyle.Color));
+            return lines;
         }
 
         List<string> TextLines(TextContent text, double width)

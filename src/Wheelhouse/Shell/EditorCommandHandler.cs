@@ -20,6 +20,7 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
     bool HasSelection => Model.HasSelection;
     bool HasUnlockedSelection => Model.SelectedElements.Any(e => !e.IsLocked);
     Element? SingleImage => Model.SingleSelection is { Kind: ElementKind.Image } e ? e : null;
+    Element? UnlockedFrame => Model.SelectedFrame?.Element is { IsLocked: false } e ? e : null;
 
     public IEnumerable<CommandBinding> CreateBindings()
     {
@@ -132,6 +133,20 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
             {
                 Model.EndCropping();
             }
+            else if (Model.AdjustingFrameId is not null)
+            {
+                // On a frame, this moves and zooms the photo inside it.
+                Model.EndAdjustingFrame();
+            }
+            else if (Model.SelectedFrame is { } frame)
+            {
+                if (frame.Frame.Photo is null)
+                {
+                    Model.ChoosePhoto(frame.Element.Id);
+                    return;
+                }
+                Model.BeginAdjustingFrame(frame.Element.Id);
+            }
             else if (Model.SingleSelection is { } element && EditorModel.CanCrop(element))
             {
                 Model.BeginCropping(element.Id);
@@ -143,7 +158,8 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
             }
             // Enter, Escape and the arrow keys act on the crop from the canvas.
             Model.CanvasCommands.FocusCanvas?.Invoke();
-        }, () => Model.CroppingImageId is not null || EditorModel.CanCrop(Model.SingleSelection));
+        }, () => Model.CroppingImageId is not null || EditorModel.CanCrop(Model.SingleSelection) ||
+                 Model.AdjustingFrameId is not null || EditorModel.CanAdjustFrame(Model.SingleSelection));
         Do(EditorCommands.RemoveBackground, () =>
         {
             if (SingleImage is { } image) _ = Model.RemoveBackgroundQuicklyAsync(image.Id);
@@ -154,6 +170,19 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
             if (SingleImage is { } image) Model.RestoreOriginalImage(image.Id);
         }, () => SingleImage?.Content is ImageContent { MaskAssetId: not null });
         Do(EditorCommands.ReplaceImage, ReplaceImage, () => SingleImage is not null);
+
+        // Frame
+        Do(EditorCommands.PutPhotoInFrame, Model.PutSelectedImageInFrame, () => Model.ImageAndFrameSelected is not null);
+        Do(EditorCommands.ChoosePhotoForFrame, () =>
+        {
+            if (UnlockedFrame is { } frame) Model.ChoosePhoto(frame.Id);
+        }, () => UnlockedFrame is not null);
+        Do(EditorCommands.DetachPhoto, () =>
+        {
+            if (UnlockedFrame is { } frame) Model.DetachPhoto(frame.Id);
+        }, () => UnlockedFrame?.Content is FrameContent { Photo: not null });
+        Do(EditorCommands.TurnIntoFrame, Model.TurnSelectionIntoFrame, () => Model.CanTurnIntoFrame);
+        Do(EditorCommands.AddCutLine, () => Model.AddCutLine(), () => UnlockedFrame is not null);
 
         // View
         Do(EditorCommands.ZoomIn, () => Model.CanvasCommands.ZoomIn?.Invoke());
@@ -248,6 +277,14 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         if (paths.Count > 0) Model.ImportFiles(paths);
     }
 
+    /// Asks for a photo for a frame (the canvas, inspector and Frame menu all come here) and puts
+    /// it in.
+    public void ChoosePhotoForFrame(Guid frameId)
+    {
+        if (FileDialogs.ChooseImages(window, "Choose a Photo for the Frame", multiple: false) is not [var path]) return;
+        if (!Model.PutPhoto(path, frameId)) Model.ShowToast("That file isn't a photo Wheelhouse can put in a frame");
+    }
+
     void ReplaceImage()
     {
         if (SingleImage is not { } image) return;
@@ -296,6 +333,8 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         "• While you drag, distances to nearby elements appear. Gaps that match another gap snap into place, so things stay evenly spaced.\n" +
         "• Ctrl+mouse wheel or pinching zooms; the middle button or Space-drag moves the view.\n" +
         "• Double-click a photo (or press Enter or Ctrl+Shift+X) to crop it: drag the corners or edges, drag the photo to move it, and press Enter when done.\n" +
+        "• Frames (Ctrl+3) hold a photo: drag a photo onto a frame, or select both and press Ctrl+Alt+P. Double-click a framed photo (or press Enter) " +
+        "to move it, zoom with + and − or its corners, and press Enter when done. Turn into Frame makes a frame from a logo, shape or word.\n" +
         "• Text effects (Shadow, Outline, Neon and more), Curve and gradient colours are in the inspector when text is selected.\n" +
         "• Text shortcuts (Text menu): Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Alt+Shift+5 strikethrough, Ctrl+Shift+K all caps, " +
         "Alt+Shift+L/C/R/J alignment, Ctrl+Shift+> and < size, Ctrl+Alt+. and , letter spacing, Ctrl+Alt+Up and Down line spacing.\n" +

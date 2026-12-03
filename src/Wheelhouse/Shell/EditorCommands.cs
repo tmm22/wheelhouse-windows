@@ -117,12 +117,25 @@ public static class EditorCommands
 
     // MARK: Image
 
-    /// Crops the selected image on the canvas, or finishes cropping (the Mac's ⌘K).
+    /// Crops the selected image on the canvas, moves and zooms the photo in the selected frame, or
+    /// finishes either (the Mac's ⌘K).
     public static readonly RoutedUICommand Crop = Command("Crop", nameof(Crop), Gesture(Key.X, CtrlShift));
     public static readonly RoutedUICommand RemoveBackground = Command("Remove Background", nameof(RemoveBackground), Gesture(Key.B, CtrlShift));
     public static readonly RoutedUICommand CutoutStudio = Command("Cut-out Studio…", nameof(CutoutStudio), Gesture(Key.B, CtrlAlt));
     public static readonly RoutedUICommand RestoreOriginalBackground = Command("Restore Original Background", nameof(RestoreOriginalBackground));
     public static readonly RoutedUICommand ReplaceImage = Command("Replace Image…", nameof(ReplaceImage));
+
+    // MARK: Frame
+
+    /// Puts the selected photo into the frame selected with it (the Mac's ⌥⌘P).
+    public static readonly RoutedUICommand PutPhotoInFrame = Command("Put Photo in Frame", nameof(PutPhotoInFrame), Gesture(Key.P, CtrlAlt));
+    public static readonly RoutedUICommand ChoosePhotoForFrame = Command("Choose Photo for Frame…", nameof(ChoosePhotoForFrame));
+    /// Takes the selected frame's photo out as its own image.
+    public static readonly RoutedUICommand DetachPhoto = Command("Detach Photo", nameof(DetachPhoto));
+    /// Turns the selected shape, logo, text or photo into a frame of the same outline.
+    public static readonly RoutedUICommand TurnIntoFrame = Command("Turn into Frame", nameof(TurnIntoFrame));
+    /// Adds a thin red outline of the selected frame on top, for cutters.
+    public static readonly RoutedUICommand AddCutLine = Command("Add Cut Line", nameof(AddCutLine));
 
     // MARK: View
 
@@ -135,7 +148,7 @@ public static class EditorCommands
     /// Parameter: the zoom level (1 = 100%).
     public static readonly RoutedUICommand ZoomTo = Command("Zoom", nameof(ZoomTo));
     public static readonly RoutedUICommand ToggleSnapping = Command("Snap to Guides", nameof(ToggleSnapping), Gesture(Key.Oem1, Ctrl, "Ctrl+;"));
-    /// Parameter: the SidebarTab. Ctrl+1…4 are bound on the window.
+    /// Parameter: the SidebarTab. Ctrl+1…5 are bound on the window.
     public static readonly RoutedUICommand ShowSidebarTab = Command("Show Panel", nameof(ShowSidebarTab));
     public static readonly RoutedUICommand ToggleSidebar = Command("Show Sidebar", nameof(ToggleSidebar), Gesture(Key.S, CtrlAlt));
     public static readonly RoutedUICommand ToggleInspector = Command("Show Inspector", nameof(ToggleInspector), Gesture(Key.I, CtrlAlt));

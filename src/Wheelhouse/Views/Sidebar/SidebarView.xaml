@@ -1,6 +1,6 @@
 <!--
-    Left sidebar: Brand (logo library and colours), Shapes, Text and Layers, one tab each
-    (Ctrl+1…4 from anywhere; Left/Right on the tab strip). The tab is EditorModel.SidebarTab.
+    Left sidebar: Brand (logo library and colours), Shapes, Frames, Text and Layers, one tab each
+    (Ctrl+1…5 from anywhere; Left/Right on the tab strip). The tab is EditorModel.SidebarTab.
 -->
 <UserControl x:Class="Wheelhouse.Views.Sidebar.SidebarView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -95,8 +95,18 @@
             </TabItem.Header>
             <local:ShapesPanel x:Name="ShapesPanel" />
         </TabItem>
+        <TabItem Tag="{x:Static editor:SidebarTab.Frames}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Frames"
+                 ToolTip="Frames that hold a photo (Ctrl+3)">
+            <TabItem.Header>
+                <StackPanel>
+                    <controls:GlyphText Text="{x:Static controls:Glyphs.Frame}" FontSize="17" HorizontalAlignment="Center" />
+                    <TextBlock Text="Frames" FontSize="12" Margin="0,3,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <local:FramesPanel x:Name="FramesPanel" />
+        </TabItem>
         <TabItem Tag="{x:Static editor:SidebarTab.Text}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Text"
-                 ToolTip="Text styles (Ctrl+3)">
+                 ToolTip="Text styles (Ctrl+4)">
             <TabItem.Header>
                 <StackPanel>
                     <controls:GlyphText Text="{x:Static controls:Glyphs.Text}" FontSize="17" HorizontalAlignment="Center" />
@@ -106,7 +116,7 @@
             <local:TextStylesPanel x:Name="TextPanel" />
         </TabItem>
         <TabItem Tag="{x:Static editor:SidebarTab.Layers}" Style="{StaticResource SidebarTab}" AutomationProperties.Name="Layers"
-                 ToolTip="Layers, top first (Ctrl+4)">
+                 ToolTip="Layers, top first (Ctrl+5)">
             <TabItem.Header>
                 <StackPanel>
                     <controls:GlyphText Text="{x:Static controls:Glyphs.Layers}" FontSize="17" HorizontalAlignment="Center" />

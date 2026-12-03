@@ -7,8 +7,15 @@ namespace Wheelhouse.Editor;
 public enum CanvasMenuCommand
 {
     EditText,
-    /// Starts cropping the image on the canvas, or finishes ("Done Cropping").
+    /// Starts cropping the image on the canvas, or finishes ("Done Cropping"); on a frame, starts or
+    /// finishes adjusting its photo.
     Crop,
+    /// Asks for a photo for the selected frame ("Choose Photo…" or "Replace Photo…").
+    ChoosePhotoForFrame,
+    DetachPhoto,
+    AddCutLine,
+    TurnIntoFrame,
+    PutPhotoInFrame,
     RemoveBackground,
     OpenCutoutStudio,
     Cut,
@@ -53,8 +60,28 @@ public static class CanvasMenu
                 Item(model.CroppingImageId == element.Id ? "Done Cropping" : "Crop", CanvasMenuCommand.Crop);
                 Item("Remove Background", CanvasMenuCommand.RemoveBackground);
                 Item("Open Cut-out Studio…", CanvasMenuCommand.OpenCutoutStudio);
-                items.Add(CanvasMenuItem.Separator);
             }
+            if (element.Content is FrameContent frame)
+            {
+                if (frame.Photo is not null)
+                {
+                    Item(model.AdjustingFrameId == element.Id ? "Done Adjusting" : "Adjust Photo", CanvasMenuCommand.Crop);
+                    Item("Replace Photo…", CanvasMenuCommand.ChoosePhotoForFrame);
+                    Item("Detach Photo", CanvasMenuCommand.DetachPhoto);
+                }
+                else
+                {
+                    Item("Choose Photo…", CanvasMenuCommand.ChoosePhotoForFrame);
+                }
+                Item("Add Cut Line", CanvasMenuCommand.AddCutLine);
+            }
+            if (model.CanTurnIntoFrame) Item("Turn into Frame", CanvasMenuCommand.TurnIntoFrame);
+            if (element.Kind is ElementKind.Image or ElementKind.Frame || model.CanTurnIntoFrame) items.Add(CanvasMenuItem.Separator);
+        }
+        else if (model.ImageAndFrameSelected is not null)
+        {
+            Item("Put Photo in Frame", CanvasMenuCommand.PutPhotoInFrame);
+            items.Add(CanvasMenuItem.Separator);
         }
         bool any = model.HasSelection;
         if (any)
@@ -87,12 +114,13 @@ public static class CanvasMenu
 /// Spoken descriptions of canvas elements for screen readers (Narrator), in the design's unit.
 public static class CanvasDescriptions
 {
-    /// "text", "shape", "image" or "vector graphic".
+    /// "text", "shape", "image", "frame" or "vector graphic".
     public static string KindName(ElementKind kind) => kind switch
     {
         ElementKind.Text => "text",
         ElementKind.Shape => "shape",
         ElementKind.Image => "image",
+        ElementKind.Frame => "frame",
         _ => "vector graphic",
     };
 

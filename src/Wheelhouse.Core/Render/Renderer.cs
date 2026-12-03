@@ -19,6 +19,8 @@ public sealed record RenderOptions
     /// drawn as an image at this many pixels per design unit; everything else stays vector.
     /// Null (the default) draws every element natively.
     public double? FlattenEffectsScale { get; init; }
+    /// Empty frames show a grey placeholder (on the canvas and in previews, not in exports).
+    public bool ShowsFramePlaceholders { get; init; }
 }
 
 /// Draws designs with SkiaSharp. The canvas, PNG/JPEG/PDF export, printing and thumbnails all use
@@ -26,8 +28,8 @@ public sealed record RenderOptions
 ///
 /// Drawing follows the Mac renderer (Core Graphics) step for step: background, then each visible
 /// element in its own group — opacity and drop shadow apply to the element as a whole — with its
-/// rotation/flip transform, then its content (shape, text, image or vector).
-public static class Renderer
+/// rotation/flip transform, then its content (shape, text, image, vector or frame).
+public static partial class Renderer
 {
     static readonly RenderOptions DefaultOptions = new();
 
@@ -86,13 +88,14 @@ public static class Renderer
     }
 
     /// Whether <see cref="RenderOptions.FlattenEffectsScale"/> draws this element as an image:
-    /// it is translucent, casts a shadow, or is text with colour (emoji) glyphs, a gradient, or an
-    /// effect with soft or see-through layers.
+    /// it is translucent, casts a shadow, is text with colour (emoji) glyphs, a gradient, or an
+    /// effect with soft or see-through layers, or is a frame with a vignette or see-through parts.
     internal static bool NeedsFlattening(Element element) =>
         element.Opacity < 1 || element.Shadow is not null ||
         (element.Content is TextContent text &&
          (text.Gradient is not null || TextEffectRecipe.Layers(text).Any(l => l.Blur > 0 || l.Opacity < 1) ||
-          new TextLayout(text, Math.Abs(element.Frame.Width)).HasColorGlyphs));
+          new TextLayout(text, Math.Abs(element.Frame.Width)).HasColorGlyphs)) ||
+        (element.Content is FrameContent frame && FrameDrawing.HasTranslucency(frame));
 
     /// Longest side of the image an element is flattened into; larger elements get a lower resolution.
     const int MaxFlattenedSide = 8192;
@@ -154,8 +157,17 @@ public static class Renderer
         canvas.RestoreToCount(save);
     }
 
+    /// Conservative bounds (design coordinates) of everything <paramref name="element"/> draws, its
+    /// shadow aside: for copying it as a picture, and for showing parts that hang off the artboard.
+    public static RectD DrawnBounds(Element element)
+    {
+        var b = LayerBounds(element);
+        return new RectD(b.Left, b.Top, b.Width, b.Height);
+    }
+
     /// Conservative bounds (design coordinates) of everything an element's content can draw: its box,
-    /// stroke outsets (miter joins included), text that overflows its box, outlines and decorations.
+    /// stroke outsets (miter joins included), text that overflows its box, outlines and decorations,
+    /// and a frame's outside border and accents.
     static SKRect LayerBounds(Element element)
     {
         var size = element.Frame.Size;
@@ -191,6 +203,9 @@ public static class Renderer
                     }
                     break;
                 }
+            case FrameContent frame:
+                local.Union(FrameGeometry.LayoutFor(frame, size).VisualBounds.ToSKRect());
+                break;
         }
         local.Inflate(2, 2); // antialiasing
         var mapped = new RectD(local.Left, local.Top, local.Width, local.Height).Applying(element.Transform);
@@ -218,6 +233,9 @@ public static class Renderer
                 break;
             case VectorContent vector:
                 DrawVector(vector, size, canvas);
+                break;
+            case FrameContent frame:
+                DrawFrame(frame, size, assets, canvas, options);
                 break;
         }
     }
@@ -379,9 +397,11 @@ public static class Renderer
 
     /// Renders <paramref name="region"/> (design coordinates; default = whole artboard) at
     /// <paramref name="scale"/> pixels per design unit. Null if too large (over 20,000 px a side).
-    /// The image is sRGB, premultiplied RGBA.
+    /// The image is sRGB, premultiplied RGBA. Empty frames show their placeholder only when
+    /// <paramref name="showsFramePlaceholders"/> is set (previews, never exports).
     public static SKImage? MakeImage(Design design, RectD? region = null, double scale = 1, bool transparent = false,
-                                     IReadOnlySet<Guid>? onlyElements = null, int? maxImagePixelSize = null)
+                                     IReadOnlySet<Guid>? onlyElements = null, int? maxImagePixelSize = null,
+                                     bool showsFramePlaceholders = false)
     {
         var area = (region ?? design.Bounds).Integral;
         if (area.IsNull || !(area.Width > 0) || !(area.Height > 0)) return null;
@@ -395,7 +415,8 @@ public static class Renderer
         canvas.Clear(SKColors.Transparent);
         canvas.Scale((float)(width / area.Width), (float)(height / area.Height));
         canvas.Translate((float)-area.X, (float)-area.Y);
-        Draw(Filtered(design, transparent, onlyElements), canvas, new RenderOptions { MaxImagePixelSize = maxImagePixelSize });
+        Draw(Filtered(design, transparent, onlyElements), canvas,
+             new RenderOptions { MaxImagePixelSize = maxImagePixelSize, ShowsFramePlaceholders = showsFramePlaceholders });
         canvas.Flush();
         return surface.Snapshot();
     }
@@ -450,6 +471,6 @@ public static class Renderer
     {
         double longest = Math.Max(design.Size.Width, design.Size.Height);
         if (!(longest > 0)) return null;
-        return MakeImage(design, scale: maxSide / longest, maxImagePixelSize: (int)(maxSide * 2));
+        return MakeImage(design, scale: maxSide / longest, maxImagePixelSize: (int)(maxSide * 2), showsFramePlaceholders: true);
     }
 }

@@ -707,7 +707,8 @@ public class CanvasMenuAndDropTests
 
         var forText = h.Canvas.ContextMenu(h.V(text.Center));
         Assert.Equal([text.Id], h.Model.Selection);
-        Assert.Equal(["Edit Text", "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Arrange", "Lock", "-", "Copy as PNG", "Save to Logo Library…"],
+        Assert.Equal(["Edit Text", "-", "Turn into Frame", "-", "Cut", "Copy", "Paste", "Duplicate", "Delete", "-", "Arrange", "Lock", "-",
+                      "Copy as PNG", "Save to Logo Library…"],
                      forText.Select(i => i.Title));
         Assert.Equal(["Bring to Front", "Bring Forward", "Send Backward", "Send to Back"],
                      forText.Single(i => i.Title == "Arrange").Submenu!.Select(i => i.Title));
@@ -717,6 +718,8 @@ public class CanvasMenuAndDropTests
         Assert.Equal(CanvasMenuCommand.Crop, forImage[0].Command);
         Assert.Equal(CanvasMenuCommand.RemoveBackground, forImage[1].Command);
         Assert.Equal(CanvasMenuCommand.OpenCutoutStudio, forImage[2].Command);
+        Assert.Equal(CanvasMenuCommand.TurnIntoFrame, forImage[3].Command);
+        Assert.True(forImage[4].IsSeparator);
 
         // Right-clicking inside the current selection keeps it.
         h.Model.Selection = new HashSet<Guid> { text.Id, image.Id };

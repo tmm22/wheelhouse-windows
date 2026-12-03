@@ -47,6 +47,9 @@ public partial class EditorWindow : Window
 
         _commands = new EditorCommandHandler(this, ViewModel, controller);
         CommandBindings.AddRange(_commands.CreateBindings().ToList());
+        // Double-clicking an empty frame, its inspector and the Frame menu ask for a photo here.
+        model.CanvasCommands.ChoosePhotoForFrame = _commands.ChoosePhotoForFrame;
+        _unsubscribe.Add(() => model.CanvasCommands.ChoosePhotoForFrame = null);
 
         DynamicMenus.FillShapes(InsertShapeMenu);
         DynamicMenus.FillShapes(ShapeDropDown);

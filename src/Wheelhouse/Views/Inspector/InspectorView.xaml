@@ -109,6 +109,9 @@
             <Border Visibility="{Binding ShowVector, Converter={StaticResource PanelVisible}}">
                 <local:VectorInspector DataContext="{Binding Vector}" />
             </Border>
+            <Border Visibility="{Binding ShowFrame, Converter={StaticResource PanelVisible}}">
+                <local:FrameInspector DataContext="{Binding Frame}" />
+            </Border>
             <Border Visibility="{Binding ShowMultiText, Converter={StaticResource PanelVisible}}">
                 <local:MultiTextInspector DataContext="{Binding MultiText}" />
             </Border>

@@ -123,7 +123,8 @@ public static class PanelPreviews
             Assets = new AssetMap(assets.Where(a => UsesAsset(local, a.Key)).ToDictionary(a => a.Key, a => a.Value)),
         };
         double scale = maxSide / Math.Max(size.Width, size.Height);
-        return Renderer.MakeImage(design, scale: scale, transparent: true, maxImagePixelSize: 128);
+        // Empty frames show their placeholder, as on the canvas.
+        return Renderer.MakeImage(design, scale: scale, transparent: true, maxImagePixelSize: 128, showsFramePlaceholders: true);
     }
 
     /// The element as its thumbnail draws it. Two elements with equal thumbnail elements have the
@@ -141,8 +142,7 @@ public static class PanelPreviews
         return local;
     }
 
-    static bool UsesAsset(Element element, Guid assetId) =>
-        element.Content is ImageContent image && (image.AssetId == assetId || image.MaskAssetId == assetId);
+    static bool UsesAsset(Element element, Guid assetId) => Design.AssetIds(element).Contains(assetId);
 
     /// Encodes an image as PNG (used by the tests to look at previews).
     public static byte[]? Png(SKImage? image)

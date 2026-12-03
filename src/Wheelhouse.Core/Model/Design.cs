@@ -55,16 +55,22 @@ public sealed record Design
         get
         {
             var ids = new HashSet<Guid>();
-            foreach (var element in Elements)
-            {
-                if (element.Content is ImageContent image)
-                {
-                    ids.Add(image.AssetId);
-                    if (image.MaskAssetId is { } mask) ids.Add(mask);
-                }
-            }
+            foreach (var element in Elements) ids.UnionWith(AssetIds(element));
             return ids;
         }
+    }
+
+    /// The image and mask assets one element shows: an image's, or the photo in a frame.
+    public static IEnumerable<Guid> AssetIds(Element element)
+    {
+        var (asset, mask) = element.Content switch
+        {
+            ImageContent image => (image.AssetId, image.MaskAssetId),
+            FrameContent { Photo: { } photo } => (photo.AssetId, photo.MaskAssetId),
+            _ => ((Guid?)null, (Guid?)null),
+        };
+        if (asset is { } a) yield return a;
+        if (mask is { } m) yield return m;
     }
 
     /// Drops assets that no element references any more (called before saving).

@@ -27,6 +27,8 @@ public enum InspectorSections
     MultiText = 1 << 9,
     /// One opacity slider for the whole selection.
     MultiOpacity = 1 << 10,
+    /// Photo, shape, border, mat and caption, finishing touches and cut lines of a frame.
+    Frame = 1 << 11,
 }
 
 /// Which inspector sections a selection gets, exactly as the Mac's InspectorView decides.
@@ -42,6 +44,7 @@ public static class InspectorLayout
                 ElementKind.Text => InspectorSections.Text,
                 ElementKind.Shape => InspectorSections.Shape,
                 ElementKind.Image => InspectorSections.Image,
+                ElementKind.Frame => InspectorSections.Frame,
                 _ => InspectorSections.Vector,
             };
             return InspectorSections.Header | content | InspectorSections.Arrange | InspectorSections.Effects;
@@ -190,6 +193,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
         Shape = new ShapeInspectorViewModel(model);
         Image = new ImageInspectorViewModel(model);
         Vector = new VectorInspectorViewModel(model);
+        Frame = new FrameInspectorViewModel(model, catalog);
         Arrange = new ArrangeViewModel(model);
         Effects = new EffectsViewModel(model);
         MultiText = new MultiTextViewModel(model, catalog);
@@ -209,6 +213,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
     public ShapeInspectorViewModel Shape { get; }
     public ImageInspectorViewModel Image { get; }
     public VectorInspectorViewModel Vector { get; }
+    public FrameInspectorViewModel Frame { get; }
     public ArrangeViewModel Arrange { get; }
     public EffectsViewModel Effects { get; }
     public MultiTextViewModel MultiText { get; }
@@ -222,7 +227,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref _sections, value)) return;
             foreach (var name in new[]
             {
-                nameof(ShowCanvas), nameof(ShowHeader), nameof(ShowText), nameof(ShowShape), nameof(ShowImage), nameof(ShowVector),
+                nameof(ShowCanvas), nameof(ShowHeader), nameof(ShowText), nameof(ShowShape), nameof(ShowImage), nameof(ShowVector), nameof(ShowFrame),
                 nameof(ShowArrange), nameof(ShowEffects), nameof(ShowMultiHeader), nameof(ShowMultiText), nameof(ShowMultiOpacity),
             })
             {
@@ -237,6 +242,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
     public bool ShowShape => _sections.HasFlag(InspectorSections.Shape);
     public bool ShowImage => _sections.HasFlag(InspectorSections.Image);
     public bool ShowVector => _sections.HasFlag(InspectorSections.Vector);
+    public bool ShowFrame => _sections.HasFlag(InspectorSections.Frame);
     public bool ShowArrange => _sections.HasFlag(InspectorSections.Arrange);
     public bool ShowEffects => _sections.HasFlag(InspectorSections.Effects);
     public bool ShowMultiHeader => _sections.HasFlag(InspectorSections.MultiHeader);
@@ -273,6 +279,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
             case nameof(EditorModel.BusyElementIds):
             case nameof(EditorModel.CroppingImageId):
             case nameof(EditorModel.CropAspect):
+            case nameof(EditorModel.AdjustingFrameId):
                 Refresh();
                 break;
         }
@@ -297,6 +304,7 @@ public sealed class InspectorViewModel : ObservableObject, IDisposable
         Shape.Show(sections.HasFlag(InspectorSections.Shape) ? single : null);
         Image.Show(sections.HasFlag(InspectorSections.Image) ? single : null);
         Vector.Show(sections.HasFlag(InspectorSections.Vector) ? single : null);
+        Frame.Show(sections.HasFlag(InspectorSections.Frame) ? single : null);
         Effects.Show(sections.HasFlag(InspectorSections.Effects) ? single : null);
         if (sections.HasFlag(InspectorSections.Arrange)) Arrange.Show(selected);
         if (sections.HasFlag(InspectorSections.MultiText)) MultiText.Show(selected);
