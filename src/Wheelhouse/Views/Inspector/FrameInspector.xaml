@@ -89,14 +89,24 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <UniformGrid Columns="3" Margin="0,10,0,0">
+                    <!-- Turn and Mirror side by side, Upside Down full width, so no title is cut short. -->
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <controls:ToolButton Title="Turn" Glyph="{x:Static controls:Glyphs.RotateRight}" Command="{Binding TurnCommand}"
-                                             ToolTip="Turn the photo a quarter turn clockwise inside the frame" AutomationProperties.Name="Turn photo" Margin="0,0,4,0" />
-                        <controls:ToolButton Title="Mirror" Glyph="{x:Static controls:Glyphs.FlipHorizontal}" Command="{Binding MirrorCommand}"
-                                             ToolTip="Mirror the photo left to right inside the frame" AutomationProperties.Name="Mirror photo" Margin="2,0" />
-                        <controls:ToolButton Title="Upside Down" Glyph="{x:Static controls:Glyphs.FlipVertical}" Command="{Binding UpsideDownCommand}"
-                                             ToolTip="Mirror the photo top to bottom inside the frame" AutomationProperties.Name="Turn photo upside down" Margin="4,0,0,0" />
-                    </UniformGrid>
+                                             ToolTip="Turn the photo a quarter turn clockwise inside the frame" AutomationProperties.Name="Turn photo" Margin="0,0,4,8" />
+                        <controls:ToolButton Grid.Column="1" Title="Mirror" Glyph="{x:Static controls:Glyphs.FlipHorizontal}" Command="{Binding MirrorCommand}"
+                                             ToolTip="Mirror the photo left to right inside the frame" AutomationProperties.Name="Mirror photo" Margin="4,0,0,8" />
+                        <controls:ToolButton Grid.Row="1" Grid.ColumnSpan="2" Title="Upside Down" Glyph="{x:Static controls:Glyphs.FlipVertical}"
+                                             Command="{Binding UpsideDownCommand}" ToolTip="Mirror the photo top to bottom inside the frame"
+                                             AutomationProperties.Name="Turn photo upside down" />
+                    </Grid>
                     <Button Content="Reset Photo Position" Command="{Binding ResetPhotoCommand}" Style="{StaticResource PanelWideButton}" Margin="0,8,0,0"
                             controls:FocusKeeper.MovesFocusOn="True" ToolTip="Centre the photo at 100%, unturned and unflipped" />
                     <TextBlock Text="{Binding QualityText}" Margin="0,8,0,2" TextWrapping="Wrap"
