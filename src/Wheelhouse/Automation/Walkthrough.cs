@@ -677,9 +677,16 @@ sealed class Walkthrough
         _log.Check("curved text has corner handles only", handles.Count == 4 && handles.All(h => h.Handle.IsCorner()),
                    () => string.Join(", ", handles.Select(h => h.Handle)));
 
+        // Zoomed in on the text (centred, about half the view wide) so the glow shows clearly.
+        var viewport = controller.Viewport;
+        double zoom = Math.Min(2, Math.Min(viewport.ViewSize.Width * 0.5 / curved.Frame.Width, viewport.ViewSize.Height * 0.4 / curved.Frame.Height));
+        viewport.ZoomTo(Math.Max(zoom, viewport.Zoom));
+        var visible = viewport.VisibleRect;
+        viewport.ScrollToVisible(new RectD(curved.Center.X - visible.Width / 2 - 1, curved.Center.Y - visible.Height / 2 - 1, visible.Width + 2, visible.Height + 2));
         gallery.BringIntoView();
         await Pause(0.6);
         await Snapshot(_window, "15-text-effects.png");
+        controller.ZoomToFit();
 
         model.Undo();
         _log.Check("undo straightens the text", E(text.Id)?.Frame == straight.Frame && (E(text.Id)?.Content as TextContent)?.IsCurved == false,
