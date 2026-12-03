@@ -152,33 +152,54 @@ public sealed partial class EditorModel
 
     /// Sets the font size; <paramref name="coalesce"/> merges repeated changes (typing, steppers).
     public void SetFontSize(Guid id, double size, bool coalesce = true) =>
-        UpdateText(id, "Font Size", t => t.FontSize = Math.Clamp(size, 1, 2000), coalesce ? "fontSize" : null);
+        UpdateText(id, "Font Size", t => t.FontSize = Math.Clamp(size, 1, MaximumFontSize), coalesce ? "fontSize" : null);
 
     /// Toggles bold. Shows a toast when the family has no bold face.
-    public void ToggleBold(Guid id) => ToggleTrait(id, bold: true);
+    public void ToggleBold(Guid id) => ToggleTrait([id], bold: true);
 
     /// Toggles italic. Shows a toast when the family has no italic face.
-    public void ToggleItalic(Guid id) => ToggleTrait(id, bold: false);
+    public void ToggleItalic(Guid id) => ToggleTrait([id], bold: false);
 
     /// Whether a text element is drawn with a bold / italic face.
     public FontFaceTraits FaceTraits(TextContent text) => Services.TextMetrics.Traits(text);
 
-    void ToggleTrait(Guid id, bool bold)
+    /// Bold (or italic) on for every text in <paramref name="ids"/>, or off when they all have it,
+    /// switching each to its family's matching face. Families without one keep their face, and a
+    /// toast says so.
+    void ToggleTrait(IReadOnlyCollection<Guid> ids, bool bold)
     {
-        if (_design.FindElement(id)?.Content is not TextContent current) return;
-        var traits = Services.TextMetrics.Traits(current);
-        int weight = bold ? (traits.IsBold ? 400 : 700) : traits.Weight;
-        bool italic = bold ? traits.Italic : !traits.Italic;
-        var face = Services.TextMetrics.PostScriptName(current.FontFamily, weight, italic);
-        bool changes = face is not null && face != current.PostScriptName &&
-                       (bold ? Services.TextMetrics.Traits(WithFace(current, face)).IsBold != traits.IsBold
-                             : Services.TextMetrics.Traits(WithFace(current, face)).Italic != traits.Italic);
-        if (!changes)
+        var texts = ids.Select(id => _design.FindElement(id)).OfType<Element>()
+            .Where(e => e.Content is TextContent)
+            .Select(e => (e.Id, Text: (TextContent)e.Content))
+            .ToList();
+        if (texts.Count == 0) return;
+        bool Has(TextContent text)
         {
-            ShowToast($"{current.FontFamily} has no {(bold ? "bold" : "italic")} style");
-            return;
+            var traits = Services.TextMetrics.Traits(text);
+            return bold ? traits.IsBold : traits.Italic;
         }
-        UpdateText(id, bold ? "Bold" : "Italic", t => t.PostScriptName = face!);
+        bool on = !texts.All(t => Has(t.Text));
+        var faces = new Dictionary<Guid, string>();
+        string? missing = null;
+        foreach (var (id, text) in texts)
+        {
+            if (Has(text) == on) continue;
+            var traits = Services.TextMetrics.Traits(text);
+            int weight = bold ? (on ? 700 : 400) : traits.Weight;
+            bool italic = bold ? traits.Italic : on;
+            var face = Services.TextMetrics.PostScriptName(text.FontFamily, weight, italic);
+            if (face is not null && face != text.PostScriptName && Has(WithFace(text, face)) == on) faces[id] = face;
+            else missing ??= text.FontFamily;
+        }
+        if (missing is not null) ShowToast($"{missing} has no {(bold ? "bold" : "italic")} style");
+        if (faces.Count == 0) return;
+        Perform(bold ? "Bold" : "Italic", design =>
+        {
+            foreach (var element in design.Elements)
+            {
+                if (faces.TryGetValue(element.Id, out var face) && element.Content is TextContent text) text.PostScriptName = face;
+            }
+        });
     }
 
     static TextContent WithFace(TextContent text, string postScriptName)

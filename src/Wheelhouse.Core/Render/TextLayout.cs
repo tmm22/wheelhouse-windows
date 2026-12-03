@@ -22,24 +22,36 @@ namespace Wheelhouse.Core;
 /// • characters the font lacks use the system's fallback fonts (emoji, CJK, symbols…);
 /// • right-to-left scripts are ordered with a simplified Unicode bidi algorithm.
 ///
+/// Curved text (<see cref="TextContent.Curve"/>) is laid out on one line per paragraph without
+/// wrapping, then each glyph is turned to sit on an arc (<see cref="TextArc"/>); its box is the
+/// arc's own size, whatever the width is. Drawing, with text effects and gradients, is in
+/// TextDrawing.cs.
+///
 /// Layouts are cached by content and width, so constructing one for every frame is cheap.
-public sealed class TextLayout
+public sealed partial class TextLayout
 {
+    /// The width curved text is laid out in (unwrapped: one line per paragraph).
+    const double CurvedLayoutWidth = 100_000;
+
     public TextContent Content { get; }
-    /// Wrapping width (at least 1).
+    /// Wrapping width (at least 1). Curved text: the arc's width.
     public double Width { get; }
-    /// Width × height actually used by the laid-out lines.
+    /// Width × height actually used by the laid-out lines (curved text: the arc's box).
     public SizeD Size => data.Size;
     /// The resolved font (see <see cref="FontResolver.Font"/>). Owned by this layout.
     public SKFont Font => font.Value;
     public int LineCount => data.Lines.Length;
-    /// Baseline origin of each line in local (y-down) coordinates.
+    /// Baseline origin of each line in local (y-down) coordinates (before any curve).
     public IReadOnlyList<PointD> LineOrigins => data.Origins;
     /// The text of each laid-out line (for SVG &lt;tspan&gt; export), without line breaks.
     public IReadOnlyList<string> LineStrings => data.Strings;
     /// Where each line's text sits in <see cref="TextContent.DisplayText"/> (UTF-16 offset and length,
     /// line breaks excluded).
     public IReadOnlyList<(int Start, int Length)> LineRanges => data.Ranges;
+    /// Every glyph, where it is drawn.
+    public IReadOnlyList<PlacedGlyph> Glyphs => data.Placed.Value;
+    /// For curved text: the arc's geometry (null when straight).
+    public TextArc? Arc => data.Arc;
 
     readonly LayoutData data;
     /// The computed layout (shared between equal layouts); exposed to the tests.
@@ -50,14 +62,17 @@ public sealed class TextLayout
     {
         // A snapshot, like the Swift struct: later edits to the element don't change this layout.
         Content = (TextContent)content.Copy();
-        // At least 1; an unbounded width lays out like NaturalSize does.
-        Width = double.IsNaN(width) ? 1 : Math.Clamp(width, 1, 100_000);
-        data = LayoutCache.Get(Content, Width);
+        // At least 1; an unbounded width lays out like NaturalSize does. Curved text ignores the
+        // width, so all its widths share one layout.
+        double layoutWidth = Content.IsCurved ? CurvedLayoutWidth : double.IsNaN(width) ? 1 : Math.Clamp(width, 1, 100_000);
+        data = LayoutCache.Get(Content, layoutWidth);
+        Width = data.Arc is not null ? data.Size.Width : layoutWidth;
         font = new Lazy<SKFont>(() => FontResolver.Font(Content));
     }
 
     /// Bounds of everything <see cref="Draw(SKCanvas)"/> paints, in local coordinates: glyphs
-    /// (which may overflow the box), their outline stroke and underline/strikethrough.
+    /// (which may overflow the box), their outline stroke, underline/strikethrough, and how far a
+    /// text effect reaches past them.
     public RectD InkBounds
     {
         get
@@ -65,9 +80,17 @@ public sealed class TextLayout
             var glyphs = data.Glyphs.Value;
             var bounds = glyphs.Outlines.IsEmpty ? SKRect.Empty : glyphs.Outlines.Bounds;
             if (glyphs.ColorGlyphs is { } color) bounds = Union(bounds, color.Bounds);
-            foreach (var rect in DecorationRects()) bounds = Union(bounds, rect.ToSKRect());
+            foreach (var polygon in data.Decorations) bounds = Union(bounds, RectD.Enclosing(polygon).ToSKRect());
             if (bounds.IsEmpty) return RectD.Null;
             float outset = Content.Outline is { Width: > 0 } outline ? (float)(outline.Width * 5) : 0;
+            double reach = TextEffectRecipe.Outset(Content);
+            if (reach > 0)
+            {
+                // Effects reach from the letters' typographic box (a background starts at the
+                // line's full height, not at the tops of the letters).
+                bounds = Union(bounds, TypographicBounds().ToSKRect());
+                outset += (float)reach;
+            }
             bounds.Inflate(outset, outset);
             return bounds.ToRectD();
         }
@@ -81,95 +104,133 @@ public sealed class TextLayout
         return a;
     }
 
-    /// Width of a laid-out line excluding trailing whitespace.
-    public double LineWidth(int index) => data.Lines[index].Width;
-
-    /// Draws into a canvas whose coordinates are the element's local box (y down).
-    /// Glyphs are filled as outlines, like Core Graphics renders them on the Mac: the coverage is
-    /// exact and identical on every OS (platform glyph rasterisers each thin or thicken text in their
-    /// own way). Use <see cref="Draw(SKCanvas, bool)"/> with selectableText for PDF and other vector
-    /// output, where text must stay text.
-    public void Draw(SKCanvas canvas) => Draw(canvas, selectableText: false);
-
-    /// Draws into a canvas whose coordinates are the element's local box (y down). With
-    /// <paramref name="selectableText"/> the glyphs are drawn as text runs (PDF: real, searchable text
-    /// with the font embedded); otherwise as filled outlines (see <see cref="Draw(SKCanvas)"/>).
-    public void Draw(SKCanvas canvas, bool selectableText)
+    /// Every line's box from ascent to descent (curved text: the arc's box, which holds them all).
+    RectD TypographicBounds()
     {
-        if (Content.DisplayText.Length == 0) return;
-        using var fill = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, ColorF = Content.Color.ToSKColorF() };
-        // Core Text's negative stroke width: fill, then stroke the outlines (width in points).
-        using var stroke = Content.Outline is { Width: > 0 } outline && Content.FontSize > 0
-            ? new SKPaint
-            {
-                IsAntialias = true,
-                Style = SKPaintStyle.Stroke,
-                StrokeWidth = (float)outline.Width,
-                StrokeJoin = SKStrokeJoin.Miter,
-                StrokeCap = SKStrokeCap.Butt,
-                StrokeMiter = 10,
-                ColorF = outline.Color.ToSKColorF(),
-            }
-            : null;
-        if (selectableText)
-        {
-            // Real text for the fill; the outline is drawn as a path so the text isn't emitted twice
-            // (copying or searching a PDF would otherwise find every word doubled).
-            var blobs = data.Blobs.Value;
-            if (blobs.Fill is { } fillBlob) canvas.DrawText(fillBlob, 0, 0, fill);
-            if (stroke is not null && data.Glyphs.Value.Outlines is { IsEmpty: false } outlines) canvas.DrawPath(outlines, stroke);
-        }
-        else
-        {
-            var glyphs = data.Glyphs.Value;
-            if (!glyphs.Outlines.IsEmpty) canvas.DrawPath(glyphs.Outlines, fill);
-            if (glyphs.ColorGlyphs is { } colorBlob) canvas.DrawText(colorBlob, 0, 0, fill);
-            if (stroke is not null && !glyphs.Outlines.IsEmpty) canvas.DrawPath(glyphs.Outlines, stroke);
-        }
-        DrawDecorations(canvas);
-    }
-
-    /// Underline and strikethrough, in the text colour.
-    void DrawDecorations(SKCanvas canvas)
-    {
-        if (!(Content.Underline || Content.Strikethrough)) return;
-        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, ColorF = Content.Color.ToSKColorF() };
-        foreach (var rect in DecorationRects()) canvas.DrawRect(rect.ToSKRect(), paint);
-    }
-
-    /// Underline / strikethrough rectangles in local coordinates (from the base font's metrics).
-    IEnumerable<RectD> DecorationRects()
-    {
-        if (!(Content.Underline || Content.Strikethrough) || Content.DisplayText.Length == 0) yield break;
-        var face = data.BaseFace;
-        double size = Content.FontSize;
-        double thickness = Math.Max(1, face.UnderlineThickness * size);
-        double underlineY = -face.UnderlinePosition * size;
-        double strikeY = -face.XHeight * size / 2 - thickness / 2;
+        if (data.Arc is not null) return new RectD(0, 0, Size.Width, Size.Height);
+        double ascent = data.BaseFace.Ascent * data.FontSize, descent = data.BaseFace.Descent * data.FontSize;
+        var bounds = RectD.Null;
         foreach (var line in data.Lines)
         {
             if (line.Width <= 0) continue;
-            if (Content.Underline)
-                yield return new RectD(line.Origin.X, line.Origin.Y + underlineY, line.Width, thickness);
-            if (Content.Strikethrough)
-                yield return new RectD(line.Origin.X, line.Origin.Y + strikeY, line.Width, thickness);
+            bounds = bounds.Union(new RectD(line.Origin.X, line.Origin.Y - ascent, line.Width, ascent + descent));
         }
+        return bounds;
     }
 
-    /// Glyph outlines (plus underline/strikethrough rectangles) in local coordinates, for
-    /// text-to-outlines export. Uses exactly the glyphs and positions <see cref="Draw"/> uses.
+    /// Width of a laid-out line excluding trailing whitespace.
+    public double LineWidth(int index) => data.Lines[index].Width;
+
+    /// Glyph outlines (plus underline/strikethrough shapes) in local coordinates, for text-to-outlines
+    /// export and effects. Uses exactly the glyphs and positions <see cref="Draw(SKCanvas)"/> uses.
     /// Caller disposes.
-    public SKPath OutlinePath()
+    public SKPath OutlinePath() => new(data.Outline.Value);
+
+    /// Underline and strikethrough shapes in local coordinates (bent along the arc for curved text).
+    /// Caller disposes.
+    public SKPath DecorationPath()
     {
-        using var builder = new SKPathBuilder(data.Glyphs.Value.Outlines);
-        foreach (var rect in DecorationRects()) builder.AddRect(rect.ToSKRect(), SKPathDirection.Clockwise);
+        using var builder = new SKPathBuilder();
+        AddDecorations(builder, data.Decorations);
         return builder.Detach();
     }
 
-    /// Size of the text without wrapping (longest line × total height).
+    static void AddDecorations(SKPathBuilder builder, PointD[][] polygons)
+    {
+        foreach (var polygon in polygons) builder.AddPoly(polygon.Select(p => p.ToSKPoint()).ToArray(), true);
+    }
+
+    /// Each line's box of letters (baseline − ascent to baseline + descent, line start to end),
+    /// grown by <paramref name="padX"/> and <paramref name="padY"/> and with corners rounded by
+    /// <paramref name="roundness"/> (0…1). Bent along the arc for curved text. Used by the
+    /// Background effect. Caller disposes.
+    public SKPath BackgroundPath(double padX, double padY, double roundness)
+    {
+        double ascent = data.BaseFace.Ascent * data.FontSize, descent = data.BaseFace.Descent * data.FontSize;
+        SKPath? result = null;
+        for (int i = 0; i < data.Lines.Length; i++)
+        {
+            var line = data.Lines[i];
+            double w = line.Width;
+            if (w <= 0) continue;
+            var origin = line.Origin;
+            var box = new RectD(origin.X - padX, origin.Y - ascent - padY, w + 2 * padX, ascent + descent + 2 * padY);
+            // Rounded corners: shrink by the radius, then grow back with a round stroke.
+            double radius = Math.Clamp(roundness, 0, 1) * Math.Min(box.Width, box.Height) / 2 * 0.999;
+            var inner = box.InsetBy(radius, radius);
+            PointD[] polygon = data.Arc is { } arc
+                ? Bend(inner, i, arc, data.FontSize * 0.1)
+                : [new(inner.MinX, inner.MinY), new(inner.MaxX, inner.MinY), new(inner.MaxX, inner.MaxY), new(inner.MinX, inner.MaxY)];
+            using var builder = new SKPathBuilder();
+            builder.AddPoly(polygon.Select(p => p.ToSKPoint()).ToArray(), true);
+            var shape = builder.Detach();
+            if (radius > 0)
+            {
+                using var stroke = RoundStroke(radius * 2);
+                using var grown = stroke.GetFillPath(shape);
+                var rounded = grown is null ? null : shape.Op(grown, SKPathOp.Union);
+                if (rounded is not null)
+                {
+                    shape.Dispose();
+                    shape = rounded;
+                }
+            }
+            if (result is null)
+            {
+                result = shape;
+                continue;
+            }
+            var merged = result.Op(shape, SKPathOp.Union);
+            shape.Dispose();
+            if (merged is not null)
+            {
+                result.Dispose();
+                result = merged;
+            }
+        }
+        return result ?? new SKPath();
+    }
+
+    /// A paint that strokes outlines with round caps and joins (effects' strokes and grown boxes).
+    internal static SKPaint RoundStroke(double width) => new()
+    {
+        IsAntialias = true,
+        Style = SKPaintStyle.Stroke,
+        StrokeWidth = (float)width,
+        StrokeCap = SKStrokeCap.Round,
+        StrokeJoin = SKStrokeJoin.Round,
+        StrokeMiter = 10,
+    };
+
+    /// A straight-layout rectangle bent along the arc, as a polygon.
+    static PointD[] Bend(RectD r, int line, TextArc arc, double step)
+    {
+        int n = Math.Max(2, (int)Math.Ceiling(r.Width / Math.Max(step, 0.5)) + 1);
+        var points = new PointD[n * 2];
+        for (int k = 0; k < n; k++)
+        {
+            double x = r.MinX + r.Width * k / (n - 1);
+            points[k] = arc.Point(x, r.MinY, line);
+            points[2 * n - 1 - k] = arc.Point(x, r.MaxY, line);
+        }
+        return points;
+    }
+
+    /// The signed radius for a curve setting: at 100 the arc is twice the font size across, and
+    /// long text bends at most into (nearly) a full circle.
+    public static double CurveRadius(double curve, double fontSize, double longestLine)
+    {
+        double c = Math.Clamp(curve, -100, 100) / 100;
+        if (!(Math.Abs(c) > 0.001)) return double.PositiveInfinity;
+        double r = Math.Max(Math.Max(2 * fontSize / Math.Abs(c), longestLine / (2 * Math.PI * 0.94)), 1);
+        return c > 0 ? r : -r;
+    }
+
+    /// Size of the text without wrapping (longest line × total height). Curved text: its arc's box.
     public static SizeD NaturalSize(TextContent content)
     {
         var layout = new TextLayout(content, 100_000);
+        if (layout.Arc is not null) return layout.Size;
         double maxWidth = 0;
         for (int i = 0; i < layout.LineCount; i++) maxWidth = Math.Max(maxWidth, layout.LineWidth(i));
         return new SizeD(Math.Max(maxWidth, content.FontSize * 0.6), layout.Size.Height);
@@ -195,6 +256,85 @@ public sealed class TextLayout
     /// Drops cached layouts (FontResolver.Refresh calls this after fonts change).
     public static void ClearCache() => LayoutCache.Clear();
 
+    // MARK: - Curves
+
+    /// Underline/strikethrough bands per line (from the base font's metrics): rectangles, or bent
+    /// along the arc.
+    static PointD[][] DecorationPolygons(TextContent content, FaceData face, double size, IReadOnlyList<Line> lines, TextArc? arc)
+    {
+        if (!(content.Underline || content.Strikethrough) || content.DisplayText.Length == 0) return [];
+        double thickness = Math.Max(1, face.UnderlineThickness * size);
+        double underlineY = -face.UnderlinePosition * size;
+        double strikeY = -face.XHeight * size / 2 - thickness / 2;
+        var result = new List<PointD[]>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (line.Width <= 0) continue;
+            if (content.Underline) result.Add(Band(new RectD(line.Origin.X, line.Origin.Y + underlineY, line.Width, thickness), i));
+            if (content.Strikethrough) result.Add(Band(new RectD(line.Origin.X, line.Origin.Y + strikeY, line.Width, thickness), i));
+        }
+        return result.ToArray();
+
+        PointD[] Band(RectD r, int line) => arc is null
+            ? [new(r.MinX, r.MinY), new(r.MaxX, r.MinY), new(r.MaxX, r.MaxY), new(r.MinX, r.MaxY)]
+            : Bend(r, line, arc, size * 0.1);
+    }
+
+    /// Turns each glyph of the straight, unwrapped lines to sit on an arc around one centre, every
+    /// line centred on it, and moves the result into a box of its own size. Sets each run's glyph
+    /// transforms; returns the arc, the box size and the (bent) underline/strikethrough bands.
+    static (TextArc Arc, SizeD Size, PointD[][] Decorations) Curve(TextContent content, FaceData baseFace, double size, IReadOnlyList<Line> lines)
+    {
+        double longest = lines.Count == 0 ? 0 : lines.Max(l => l.Width);
+        double radius = CurveRadius(content.Curve, size, longest);
+        var arc = new TextArc(radius, lines[0].Origin.Y, lines.Select(l => l.Origin.X + l.Width / 2).ToArray(),
+                              lines.Select(l => l.Origin.Y).ToArray());
+        var points = new List<PointD>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            foreach (var run in line.Runs)
+            {
+                var transforms = new AffineD[run.Glyphs.Length];
+                double ascent = run.Face.Ascent * size, descent = run.Face.Descent * size;
+                for (int g = 0; g < run.Glyphs.Length; g++)
+                {
+                    // A straight glyph's pen position on the baseline, and its advance.
+                    double advance = run.Advances[g];
+                    double mid = line.Origin.X + run.Positions[g].X + advance / 2;
+                    double angle = (mid - arc.LineCenters[i]) / arc.LineRadius(i);
+                    var anchor = arc.Point(mid, arc.LineBaselines[i], i);
+                    var t = AffineD.Translation(anchor.X, anchor.Y)
+                        .Rotated(angle)
+                        .Translated(-advance / 2, run.Positions[g].Y);
+                    transforms[g] = t;
+                    points.Add(new PointD(0, descent).Applying(t));
+                    points.Add(new PointD(advance, descent).Applying(t));
+                    points.Add(new PointD(advance, -ascent).Applying(t));
+                    points.Add(new PointD(0, -ascent).Applying(t));
+                }
+                run.Transforms = transforms;
+            }
+        }
+        // Underline/strikethrough bands count toward the box too.
+        foreach (var polygon in DecorationPolygons(content, baseFace, size, lines, arc)) points.AddRange(polygon);
+        var bounds = points.Count == 0 ? new RectD(0, 0, size, size) : RectD.Enclosing(points);
+        var shift = AffineD.Translation(-bounds.MinX, -bounds.MinY);
+        foreach (var line in lines)
+        {
+            foreach (var run in line.Runs)
+            {
+                var transforms = run.Transforms!;
+                for (int g = 0; g < transforms.Length; g++) transforms[g] = transforms[g].Concat(shift);
+            }
+        }
+        // Lines keep their straight positions; the arc maps them (shifted into the box).
+        arc.Offset = new PointD(-bounds.MinX, -bounds.MinY);
+        var box = new SizeD(Math.Max(1, Math.Ceiling(bounds.Width)), Math.Max(1, Math.Ceiling(bounds.Height)));
+        return (arc, box, DecorationPolygons(content, baseFace, size, lines, arc));
+    }
+
     // MARK: - Layout data
 
     /// A run of glyphs from one font on one line, in visual order. Positions are relative to the
@@ -208,6 +348,16 @@ public sealed class TextLayout
         /// copied and searched even for ligatures).
         public required byte[] Utf8 { get; init; }
         public required uint[] Clusters { get; init; }
+        /// Each glyph's advance along the line.
+        public required float[] Advances { get; init; }
+        /// Curved text: each glyph's transform from glyph space (y down, origin on the baseline at
+        /// the pen position) to local space. Null for straight text, whose glyphs sit at the line's
+        /// origin plus their position. Set once while laying out, before the layout is shared.
+        public AffineD[]? Transforms { get; set; }
+
+        /// Glyph space to local space for glyph <paramref name="g"/> on a line starting at <paramref name="origin"/>.
+        public AffineD Transform(int g, PointD origin) =>
+            Transforms is { } t ? t[g] : AffineD.Translation(origin.X + Positions[g].X, origin.Y + Positions[g].Y);
     }
 
     internal sealed class Line
@@ -244,13 +394,73 @@ public sealed class TextLayout
         public required PointD[] Origins { get; init; }
         public required string[] Strings { get; init; }
         public required (int, int)[] Ranges { get; init; }
+        /// Underline/strikethrough bands (local coordinates, bent for curved text).
+        public required PointD[][] Decorations { get; init; }
+        /// Curved text's arc (null when straight).
+        public TextArc? Arc { get; init; }
         public Lazy<Blobs> Blobs { get; }
         public Lazy<GlyphGeometry> Glyphs { get; }
+        public Lazy<PlacedGlyph[]> Placed { get; }
+        /// Glyph outlines plus underline/strikethrough: what effects and outline export use.
+        public Lazy<SKPath> Outline { get; }
+
+        /// Each effect layer's outline (letters or background boxes, any stroke merged in), made once.
+        readonly Dictionary<(TextLayerShape Shape, double StrokeWidth, bool Fill), SKPath> _shapes = [];
 
         public LayoutData()
         {
             Blobs = new Lazy<Blobs>(BuildBlobs, LazyThreadSafetyMode.ExecutionAndPublication);
             Glyphs = new Lazy<GlyphGeometry>(BuildGlyphs, LazyThreadSafetyMode.ExecutionAndPublication);
+            Placed = new Lazy<PlacedGlyph[]>(BuildPlaced, LazyThreadSafetyMode.ExecutionAndPublication);
+            Outline = new Lazy<SKPath>(BuildOutline, LazyThreadSafetyMode.ExecutionAndPublication);
+        }
+
+        /// The shared outline for a layer shape; <paramref name="make"/> builds it the first time.
+        /// Callers must not change or dispose it.
+        public SKPath Shape((TextLayerShape, double, bool) key, Func<SKPath> make)
+        {
+            lock (_shapes)
+            {
+                if (_shapes.TryGetValue(key, out var cached)) return cached;
+            }
+            var path = make();
+            _ = path.Bounds; // computed once here, so concurrent readers never race to fill it in
+            _ = path.TightBounds;
+            lock (_shapes)
+            {
+                if (_shapes.TryGetValue(key, out var existing))
+                {
+                    path.Dispose();
+                    return existing;
+                }
+                _shapes[key] = path;
+                return path;
+            }
+        }
+
+        PlacedGlyph[] BuildPlaced()
+        {
+            var result = new List<PlacedGlyph>();
+            for (int li = 0; li < Lines.Length; li++)
+            {
+                var line = Lines[li];
+                foreach (var run in line.Runs)
+                {
+                    for (int g = 0; g < run.Glyphs.Length; g++)
+                        result.Add(new PlacedGlyph(run.Face, run.Glyphs[g], run.Transform(g, line.Origin), run.Advances[g], li));
+                }
+            }
+            return result.ToArray();
+        }
+
+        SKPath BuildOutline()
+        {
+            using var builder = new SKPathBuilder(Glyphs.Value.Outlines);
+            AddDecorations(builder, Decorations);
+            var path = builder.Detach();
+            _ = path.Bounds;
+            _ = path.TightBounds;
+            return path;
         }
 
         /// Runs every glyph run through <paramref name="action"/> with an SKFont for its face.
@@ -308,8 +518,16 @@ public sealed class TextLayout
                 {
                     using var glyph = font.GetGlyphPath(run.Glyphs[i]);
                     if (glyph is null || glyph.IsEmpty) continue;
-                    outlines.AddPath(glyph, (float)line.Origin.X + run.Positions[i].X, (float)line.Origin.Y + run.Positions[i].Y,
-                                     SKPathAddMode.Append);
+                    if (run.Transforms is { } transforms)
+                    {
+                        var matrix = transforms[i].ToSKMatrix();
+                        outlines.AddPath(glyph, in matrix, SKPathAddMode.Append);
+                    }
+                    else
+                    {
+                        outlines.AddPath(glyph, (float)line.Origin.X + run.Positions[i].X, (float)line.Origin.Y + run.Positions[i].Y,
+                                         SKPathAddMode.Append);
+                    }
                 }
             });
             var path = outlines.Detach();
@@ -320,6 +538,22 @@ public sealed class TextLayout
 
         static void Add(SKTextBlobBuilder builder, GlyphRun run, SKFont font, PointD origin)
         {
+            if (run.Transforms is { } transforms)
+            {
+                // Curved: each glyph turned onto the arc (rotation and translation only).
+                var turned = builder.AllocateRotationScaleTextRun(font, run.Glyphs.Length, run.Utf8.Length);
+                turned.SetGlyphs(run.Glyphs);
+                var xforms = new SKRotationScaleMatrix[run.Glyphs.Length];
+                for (int i = 0; i < xforms.Length; i++)
+                {
+                    var t = transforms[i];
+                    xforms[i] = new SKRotationScaleMatrix((float)t.A, (float)t.B, (float)t.Tx, (float)t.Ty);
+                }
+                turned.SetPositions(xforms);
+                turned.SetText(run.Utf8);
+                turned.SetClusters(run.Clusters);
+                return;
+            }
             var buffer = builder.AllocatePositionedTextRun(font, run.Glyphs.Length, run.Utf8.Length);
             buffer.SetGlyphs(run.Glyphs);
             var positions = new SKPoint[run.Positions.Length];
@@ -343,7 +577,12 @@ public sealed class TextLayout
 
         public static LayoutData Get(TextContent content, double width)
         {
-            var key = ((TextContent)content.Copy(), width);
+            // Effects and gradients don't move a glyph: leaving them out of the key lets a text
+            // with any effect, or an effect slider being dragged, reuse the plain text's layout.
+            var plain = (TextContent)content.Copy();
+            plain.Effect = null;
+            plain.Gradient = null;
+            var key = (plain, width);
             lock (gate)
             {
                 if (map.TryGetValue(key, out var node))
@@ -436,10 +675,24 @@ public sealed class TextLayout
             // An empty trailing line (text ending in a newline) still takes up a line.
             if (content.DisplayText.Length > 0 && TextUnicode.IsLineSeparator(content.DisplayText[^1])) used += lineHeight;
 
+            var box = new SizeD(width, used);
+            TextArc? arc = null;
+            PointD[][] decorations;
+            if (content.IsCurved && lines.Count > 0)
+            {
+                (arc, box, decorations) = Curve(content, baseFace, size, lines);
+            }
+            else
+            {
+                decorations = DecorationPolygons(content, baseFace, size, lines, null);
+            }
+
             return new LayoutData
             {
                 Lines = lines.ToArray(),
-                Size = new SizeD(width, used),
+                Size = box,
+                Arc = arc,
+                Decorations = decorations,
                 BaseFace = baseFace,
                 FontSize = size,
                 Origins = lines.Select(l => l.Origin).ToArray(),
@@ -847,15 +1100,20 @@ public sealed class TextLayout
                 var run = runs[index];
                 var glyphs = new ushort[run.Glyphs.Length];
                 var positions = new SKPoint[run.Glyphs.Length];
+                var advances = new float[run.Glyphs.Length];
                 for (int g = 0; g < run.Glyphs.Length; g++)
                 {
                     var sg = run.Glyphs[g];
                     glyphs[g] = sg.Glyph;
                     positions[g] = new SKPoint((float)(x + sg.XOffset), (float)sg.YOffset);
+                    advances[g] = (float)sg.Advance;
                     x += sg.Advance;
                 }
                 var (utf8, clusters) = Utf8Clusters(text, run);
-                placed[count++] = new GlyphRun { Face = faces[run.FaceIndex], Glyphs = glyphs, Positions = positions, Utf8 = utf8, Clusters = clusters };
+                placed[count++] = new GlyphRun
+                {
+                    Face = faces[run.FaceIndex], Glyphs = glyphs, Positions = positions, Utf8 = utf8, Clusters = clusters, Advances = advances,
+                };
             }
 
             double originX = alignment switch

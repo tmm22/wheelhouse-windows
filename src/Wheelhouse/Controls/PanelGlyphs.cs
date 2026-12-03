@@ -34,6 +34,7 @@ public static class PanelGlyphs
     public const string Copy = "";
     public const string List = "";
     public const string Close = "";
+    public const string Swap = "";
 }
 
 /// Small vector icons drawn on a 16 × 16 grid, for actions Segoe Fluent Icons has no clear

@@ -326,8 +326,12 @@ public class PanelContentInspectorTests
         Assert.Equal(72, inspector.FontSize);
         Assert.Equal(20, inspector.MaxOutlineWidth);
 
-        inspector.HasOutline = true;
+        // The older outline is no longer offered (the Outline effect replaces it), but text that
+        // has one can still change or remove it.
+        Assert.False(inspector.HasOlderOutline);
+        model.SetTextOutlineEnabled(text.Id, true);
         inspector.Show(model.Design.Elements[0]);
+        Assert.True(inspector.HasOlderOutline);
         Assert.Equal(3, inspector.OutlineWidth); // font size / 24
         inspector.OutlineColor = RGBAColor.BrandOrange;
         inspector.TextColor = RGBAColor.BrandBlue;
@@ -338,6 +342,13 @@ public class PanelContentInspectorTests
         Assert.Equal(RGBAColor.BrandBlue, content.Color);
         Assert.Equal(4, content.LetterSpacing);
         Assert.Equal(1.5, content.LineHeight);
+        inspector.Show(model.Design.Elements[0]);
+        Assert.Equal((-14.4, 57.6), (inspector.MinLetterSpacing, inspector.MaxLetterSpacing)); // −0.2…0.8 × 72 pt
+
+        inspector.RemoveOutlineCommand.Execute(null);
+        inspector.Show(model.Design.Elements[0]);
+        Assert.False(inspector.HasOlderOutline);
+        Assert.Equal("Undo Remove Outline", model.UndoManager.UndoMenuItemTitle);
     }
 
     [Fact]

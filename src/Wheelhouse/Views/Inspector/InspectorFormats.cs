@@ -20,6 +20,9 @@ public static class InspectorFormats
     /// Rotation ("12.5°").
     public static NumberDisplay Degrees { get; } = NumberDisplay.Degrees;
 
+    /// Effect direction, gradient angle ("45°").
+    public static NumberDisplay WholeDegrees { get; } = NumberDisplay.WholeDegrees;
+
     /// Line height ("1.15×").
     public static NumberDisplay Multiplier { get; } = NumberDisplay.Multiplier;
 }

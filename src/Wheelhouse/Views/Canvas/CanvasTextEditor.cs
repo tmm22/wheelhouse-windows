@@ -6,6 +6,7 @@ using System.Windows.Media;
 using Wheelhouse.Controls;
 using Wheelhouse.Core;
 using Wheelhouse.Editor;
+using Wheelhouse.Shell;
 using WpfTextAlignment = System.Windows.TextAlignment;
 
 namespace Wheelhouse.Views.Canvas;
@@ -29,6 +30,9 @@ namespace Wheelhouse.Views.Canvas;
 ///   caret would sit between the wrong letters. Doing it properly means a text editor of our own
 ///   (caret, selection, IME, Narrator's text pattern), which would put typing at risk.
 /// • Outlines: the text box can only fill glyphs, not stroke them.
+/// • Text effects and gradients: the text is shown in its text colour (a gradient's first colour).
+/// • Curves: curved text is typed straight on natural-width lines centred on the element
+///   (<see cref="CanvasTextSession.EditorFrame"/>), as on the Mac.
 /// • All caps: shown as typed so the caret matches the characters (the Mac's editor does the same).
 sealed class CanvasTextEditor
 {
@@ -84,9 +88,10 @@ sealed class CanvasTextEditor
     /// Places and styles the box from the element and the viewport (after any change to either).
     public void Sync()
     {
-        if (_closing || Session.Element is not { } element || Session.Content is not { } content) return;
+        if (_closing || Session.Element is not { } element || Session.Content is not { } content || Session.EditorFrame is not { } box) return;
         var viewport = _owner.Controller.Viewport;
-        double width = Math.Max(1, element.Frame.Width), height = Math.Max(1, element.Frame.Height);
+        // Curved text is typed straight, centred on the element (it curves again when editing ends).
+        double width = Math.Max(1, box.Width), height = Math.Max(1, box.Height);
         // The box can grow below the element if WPF wraps the text a little differently.
         Box.Width = width;
         Box.MinHeight = height;
@@ -97,7 +102,7 @@ sealed class CanvasTextEditor
         double lineHeight = Math.Max(1, advance);
         double wpfBaseline = family.LineSpacing > 0 ? lineHeight * family.Baseline / family.LineSpacing : lineHeight * 0.8;
 
-        var center = viewport.ToView(element.Center);
+        var center = viewport.ToView(new PointD(box.MidX, box.MidY));
         var matrix = Matrix.Identity;
         matrix.Translate(-width / 2, -height / 2 + (firstBaseline - wpfBaseline));
         matrix.Scale(viewport.Zoom, viewport.Zoom);
@@ -155,9 +160,33 @@ sealed class CanvasTextEditor
     void PreviewKeyDown(object sender, KeyEventArgs e)
     {
         bool finish = e.Key == Key.Escape || (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control));
-        if (!finish) return;
-        e.Handled = true;
-        Session.Finish();
+        if (finish)
+        {
+            e.Handled = true;
+            Session.Finish();
+            return;
+        }
+        if (TextFormattingCommand(e) is { } command)
+        {
+            e.Handled = true;
+            command.Execute(null, Box);
+        }
+    }
+
+    /// The Text menu command <paramref name="e"/> is the shortcut for, if any. The text box would
+    /// otherwise keep Ctrl+B, Ctrl+I and Ctrl+U for itself (and do nothing with them in plain text).
+    /// Ctrl+Alt shortcuts don't match while typing (<see cref="TypingSafeKeyGesture"/>): they are
+    /// AltGr characters on many keyboards.
+    RoutedUICommand? TextFormattingCommand(KeyEventArgs e)
+    {
+        foreach (var command in EditorCommands.TextFormatting)
+        {
+            foreach (var gesture in command.InputGestures.OfType<KeyGesture>())
+            {
+                if (gesture.Matches(Box, e)) return command.CanExecute(null, Box) ? command : null;
+            }
+        }
+        return null;
     }
 
     /// Focus moving elsewhere finishes editing, except when the window is merely deactivated or

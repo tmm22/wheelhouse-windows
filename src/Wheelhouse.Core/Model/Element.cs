@@ -160,14 +160,24 @@ public sealed record TextContent : ElementContent
     public bool Uppercase { get; set; }
     public bool Underline { get; set; }
     public bool Strikethrough { get; set; }
-    /// Optional outline around the glyphs.
+    /// Outline drawn over the edge of the glyphs (the older, exact-width outline; the Outline text
+    /// effect draws around the letters instead).
     public Stroke? Outline { get; set; }
+    /// A text effect such as Shadow, Outline or Neon (one at a time, as in Canva).
+    public TextEffect? Effect { get; set; }
+    /// Fills the letters with a gradient instead of <see cref="Color"/>.
+    public TextGradient? Gradient { get; set; }
+    /// Bends the text into an arc: −100…100, 0 is straight, positive arches up, negative curves down.
+    public double Curve { get; set; }
 
     public TextContent() { }
     public TextContent(string text) { Text = text; }
 
     /// The string as it is drawn (after text transforms).
     public string DisplayText => Uppercase ? Text.ToUpperInvariant() : Text;
+
+    /// Whether the text is bent into an arc.
+    public bool IsCurved => Math.Abs(Curve) >= 0.5;
 
     public override ElementKind Kind => ElementKind.Text;
 
@@ -180,7 +190,8 @@ public sealed record TextContent : ElementContent
         }
     }
 
-    public override ElementContent Copy() => this with { Outline = Outline?.Copy() };
+    public override ElementContent Copy() =>
+        this with { Outline = Outline?.Copy(), Effect = Effect?.Copy(), Gradient = Gradient?.Copy() };
 }
 
 // MARK: - Shapes

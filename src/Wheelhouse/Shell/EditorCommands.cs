@@ -26,6 +26,7 @@ public static class EditorCommands
     const ModifierKeys Ctrl = ModifierKeys.Control;
     const ModifierKeys CtrlShift = ModifierKeys.Control | ModifierKeys.Shift;
     const ModifierKeys CtrlAlt = ModifierKeys.Control | ModifierKeys.Alt;
+    const ModifierKeys AltShift = ModifierKeys.Alt | ModifierKeys.Shift;
 
     // MARK: File
 
@@ -81,6 +82,38 @@ public static class EditorCommands
     public static readonly RoutedUICommand ToggleLock = Command("Lock", nameof(ToggleLock), Gesture(Key.L, Ctrl));
     /// Moves the selection by a few pixels (parameter: a Nudge). Bound to the arrow keys on the canvas.
     public static readonly RoutedUICommand Nudge = Command("Nudge", nameof(Nudge));
+
+    // MARK: Text
+    // The Mac's Text menu. Its ⇧⌘X (strikethrough) and ⇧⌘R (align right) are Crop and Rotate 90° Left
+    // here, so strikethrough and the four alignments use Alt+Shift instead (Alt+Shift+5 strikes
+    // through in Google Docs too). The rest are the Mac's with Ctrl for ⌘ and Ctrl+Alt for ⌥⌘.
+
+    public static readonly RoutedUICommand TextBold = Command("Bold", nameof(TextBold), Gesture(Key.B, Ctrl));
+    public static readonly RoutedUICommand TextItalic = Command("Italic", nameof(TextItalic), Gesture(Key.I, Ctrl));
+    public static readonly RoutedUICommand TextUnderline = Command("Underline", nameof(TextUnderline), Gesture(Key.U, Ctrl));
+    public static readonly RoutedUICommand TextStrikethrough = Command("Strikethrough", nameof(TextStrikethrough), Gesture(Key.D5, AltShift, "Alt+Shift+5"));
+    public static readonly RoutedUICommand TextAllCaps = Command("All Caps", nameof(TextAllCaps), Gesture(Key.K, CtrlShift));
+    public static readonly RoutedUICommand AlignTextLeft = Command("Align Left", nameof(AlignTextLeft), Gesture(Key.L, AltShift));
+    public static readonly RoutedUICommand AlignTextCenter = Command("Align Centre", nameof(AlignTextCenter), Gesture(Key.C, AltShift));
+    public static readonly RoutedUICommand AlignTextRight = Command("Align Right", nameof(AlignTextRight), Gesture(Key.R, AltShift));
+    public static readonly RoutedUICommand JustifyText = Command("Justify", nameof(JustifyText), Gesture(Key.J, AltShift));
+    public static readonly RoutedUICommand TextBigger = Command("Bigger", nameof(TextBigger), Gesture(Key.OemPeriod, CtrlShift, "Ctrl+Shift+>"));
+    public static readonly RoutedUICommand TextSmaller = Command("Smaller", nameof(TextSmaller), Gesture(Key.OemComma, CtrlShift, "Ctrl+Shift+<"));
+    public static readonly RoutedUICommand TextWiderSpacing = Command("Wider Letter Spacing", nameof(TextWiderSpacing), Gesture(Key.OemPeriod, CtrlAlt, "Ctrl+Alt+."));
+    public static readonly RoutedUICommand TextTighterSpacing = Command("Tighter Letter Spacing", nameof(TextTighterSpacing), Gesture(Key.OemComma, CtrlAlt, "Ctrl+Alt+,"));
+    public static readonly RoutedUICommand TextMoreLineSpacing = Command("More Line Spacing", nameof(TextMoreLineSpacing), Gesture(Key.Up, CtrlAlt, "Ctrl+Alt+Up"));
+    public static readonly RoutedUICommand TextLessLineSpacing = Command("Less Line Spacing", nameof(TextLessLineSpacing), Gesture(Key.Down, CtrlAlt, "Ctrl+Alt+Down"));
+    /// Curve Text, or Straighten Text when the text is curved.
+    public static readonly RoutedUICommand TextCurve = Command("Curve Text", nameof(TextCurve));
+    public static readonly RoutedUICommand TextRemoveEffect = Command("Remove Effect", nameof(TextRemoveEffect));
+
+    /// The Text menu's commands with shortcuts: the in-place text editor runs these itself, so a
+    /// text box never swallows them while text is being typed.
+    public static IReadOnlyList<RoutedUICommand> TextFormatting { get; } =
+    [
+        TextBold, TextItalic, TextUnderline, TextStrikethrough, TextAllCaps, AlignTextLeft, AlignTextCenter, AlignTextRight,
+        JustifyText, TextBigger, TextSmaller, TextWiderSpacing, TextTighterSpacing, TextMoreLineSpacing, TextLessLineSpacing,
+    ];
 
     // MARK: Image
 

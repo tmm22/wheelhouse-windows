@@ -54,6 +54,8 @@ public static class CanvasGeometry
         if (element.IsLocked) return [];
         return element.Content switch
         {
+            // Curved text sizes itself to its arc: corners scale it, there's no width to change.
+            TextContent { IsCurved: true } => [Handle.TopLeft, Handle.TopRight, Handle.BottomRight, Handle.BottomLeft],
             TextContent => [Handle.TopLeft, Handle.TopRight, Handle.BottomRight, Handle.BottomLeft, Handle.Left, Handle.Right],
             ShapeContent shape when shape.ShapeKind.IsOpen() => [Handle.Left, Handle.Right],
             ImageContent => [Handle.TopLeft, Handle.TopRight, Handle.BottomRight, Handle.BottomLeft],

@@ -54,6 +54,13 @@ public readonly struct RGBAColor : IEquatable<RGBAColor>
 
     public RGBAColor WithAlpha(double alpha) => new(Red, Green, Blue, alpha);
 
+    /// This colour mixed toward white by <paramref name="amount"/> (0…1), keeping its alpha.
+    public RGBAColor Lightened(double amount)
+    {
+        double a = Clamp01(amount);
+        return new RGBAColor(Red + (1 - Red) * a, Green + (1 - Green) * a, Blue + (1 - Blue) * a, Alpha);
+    }
+
     /// Relative luminance (WCAG), useful for choosing legible contrasting colours.
     public double Luminance
     {

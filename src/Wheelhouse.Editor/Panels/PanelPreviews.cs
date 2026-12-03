@@ -73,6 +73,41 @@ public static class PanelPreviews
         return Renderer.MakeImage(design, scale: scale, transparent: true);
     }
 
+    /// Size of a text effects tile's picture, in device-independent pixels (the Mac's 66 × 42 pt).
+    public static readonly SizeD EffectTileSize = new(66, 42);
+
+    /// The tiles' dark text on a light card, whatever the theme, so every effect shows up.
+    public static readonly RGBAColor EffectTileInk = RGBAColor.FromHex("#2c3e50")!.Value;
+    public static readonly RGBAColor EffectTileBackground = RGBAColor.FromHex("#f4f4f6")!.Value;
+
+    /// The "Ag" a text effects tile shows: bold, centred, with <paramref name="style"/>'s starting
+    /// settings (none for null), as on the Mac.
+    public static TextContent EffectTileContent(TextEffectStyle? style)
+    {
+        var content = new TextContent("Ag")
+        {
+            FontFamily = "Helvetica Neue",
+            PostScriptName = "HelveticaNeue-Bold",
+            FontSize = 26,
+            Color = EffectTileInk,
+            Alignment = TextAlignment.Center,
+        };
+        content.Effect = style is { } s ? TextEffect.Make(s, content.Color) : null;
+        return content;
+    }
+
+    /// A text effects tile picture at <paramref name="scale"/> pixels per point: the effect drawn by
+    /// the same renderer as the canvas, on the tile's light card.
+    public static SKImage? EffectTile(TextEffectStyle? style, double scale)
+    {
+        var size = EffectTileSize;
+        var content = EffectTileContent(style);
+        double height = TextLayout.NaturalSize(content).Height;
+        var element = new Element(new RectD(0, (size.Height - height) / 2 - 1, size.Width, height), content);
+        var design = new Design(size, EffectTileBackground) { Elements = [element] };
+        return Renderer.MakeImage(design, scale: scale);
+    }
+
     /// A small picture of one element for the layers list (the Mac's LayerThumbnail): drawn
     /// upright, fully opaque and without its shadow, fitting <paramref name="maxSide"/> pixels.
     public static SKImage? LayerThumbnail(Element element, IReadOnlyDictionary<Guid, byte[]> assets, double maxSide = LayerThumbnailSide)

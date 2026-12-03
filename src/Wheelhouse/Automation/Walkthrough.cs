@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -14,6 +16,7 @@ using Wheelhouse.Shell;
 using Wheelhouse.Views.Canvas;
 using Wheelhouse.Views.Cutout;
 using Wheelhouse.Views.Export;
+using Wheelhouse.Views.Inspector;
 using Wheelhouse.Views.Settings;
 using Wheelhouse.Views.Sidebar;
 
@@ -25,7 +28,7 @@ namespace Wheelhouse.Automation;
 ///
 /// Builds a demo design (logo and photo from the logo folder, a text style, a star), captures each
 /// window state to PNG, drives the canvas with simulated pointer and keyboard input and checks the
-/// results, checks the Brand panel catches up with logos added while it was hidden and that open
+/// results (including text effects and curved text), checks the Brand panel catches up with logos added while it was hidden and that open
 /// designs are remembered for the next launch, opens the colour picker, exports the design, then
 /// closes everything without asking to save and exits with code 0, or 1 when a check failed.
 /// <c>log.txt</c> in the folder lists every check.
@@ -123,6 +126,7 @@ sealed class Walkthrough
                 await Step("copy and paste", CopyPasteAsync);
                 await Step("13 spacing guides", SpacingGuidesAsync);
                 await Step("14 crop", CropOnCanvasAsync);
+                await Step("15 text effects", TextEffectsAsync);
             }
             await Step("Cut-out Studio session", CutoutSessionAsync, timeoutSeconds: 300);
             await Step("save and reload", SaveAndReloadAsync);
@@ -603,6 +607,154 @@ sealed class Walkthrough
         _log.Check("undo restores the crop", (E(photo.Id)?.Content as ImageContent)?.Crop == original.Crop && E(photo.Id)?.Frame == photo.Frame,
                    () => $"{E(photo.Id)?.Frame} crop {(E(photo.Id)?.Content as ImageContent)?.Crop}");
         await Pause(0.3);
+    }
+
+    /// Text effects and Curve from the inspector, as on the Mac: the Outline and Neon tiles are
+    /// pressed the way Narrator or a switch does (its Toggle), the canvas must draw the outline,
+    /// and Curve text bends the text into a box sized to the arc about the same centre, with corner
+    /// handles only. The text keeps Neon and the curve, so saving, reloading and exporting check
+    /// them too.
+    async Task TextEffectsAsync()
+    {
+        ResetCanvas();
+        var model = Model;
+        var controller = EditorCanvas!.Controller;
+        if (TextElement() is not { } text)
+        {
+            _log.Fail("text effects", "the demo design has no text");
+            return;
+        }
+        model.Selection = new HashSet<Guid> { text.Id };
+        model.Arrange(ArrangeOrder.Front);
+        await Pause(0.6);
+
+        var gallery = Descendant<TextEffectsGallery>(_window!, g => g.IsVisible);
+        _log.Check("inspector shows the text effects", gallery is not null, () => "no visible TextEffectsGallery");
+        if (gallery is null) return;
+        gallery.BringIntoView();
+        await Pause(0.4);
+        var tiles = new List<ChoiceToggle>();
+        CollectTiles(gallery, tiles);
+        var names = tiles.Select(AutomationProperties.GetName).ToList();
+        _log.Check("eleven effect tiles with Narrator names", tiles.Count == 11 && names[0] == "No effect" && names.Skip(1).All(n => n.EndsWith(" effect", StringComparison.Ordinal)),
+                   () => string.Join(", ", names));
+        _log.Check("None is highlighted at first", tiles.Count > 0 && tiles[0].IsChecked == true, () => $"None checked: {tiles.FirstOrDefault()?.IsChecked}");
+
+        var area = text.BoundingBox.InsetBy(-0.6 * ((TextContent)text.Content).FontSize, -0.6 * ((TextContent)text.Content).FontSize);
+        var before = CanvasPixels();
+        _log.Check("Outline tile picks Outline", PressTile(tiles, "Outline effect") && (E(text.Id)?.Content as TextContent)?.Effect?.Style == TextEffectStyle.Outline,
+                   () => $"effect {(E(text.Id)?.Content as TextContent)?.Effect?.Style.ToString() ?? "none"}");
+        _log.Check("effect undo name", Undo.UndoActionName == "Outline Effect", () => $"“{Undo.UndoActionName}”");
+        await Pause(0.4);
+        int changed = ChangedPixels(before, CanvasPixels(), area);
+        _log.Check("the canvas draws the outline", changed >= 40, () => $"{changed} pixels changed around the text");
+
+        _log.Check("Neon tile picks Neon", PressTile(tiles, "Neon effect") && (E(text.Id)?.Content as TextContent)?.Effect?.Style == TextEffectStyle.Neon,
+                   () => $"effect {(E(text.Id)?.Content as TextContent)?.Effect?.Style.ToString() ?? "none"}");
+        await Pause(0.4);
+        var highlighted = tiles.Where(t => t.IsChecked == true).Select(AutomationProperties.GetName).ToList();
+        _log.Check("only the Neon tile is highlighted", highlighted.SequenceEqual(["Neon effect"]), () => string.Join(", ", highlighted));
+
+        var straight = E(text.Id)!;
+        var curveBox = Descendant<CheckBox>(_window!, c => c.IsVisible && Equals(c.Content, "Curve text"));
+        _log.Check("inspector has Curve text", curveBox is not null, () => "no visible “Curve text” check box");
+        if (curveBox is null) return;
+        curveBox.BringIntoView();
+        await Pause(0.3);
+        Toggle(curveBox);
+        await Pause(0.4);
+        var curved = E(text.Id);
+        var content = curved?.Content as TextContent;
+        _log.Check("Curve text curves the text", content is { IsCurved: true, Curve: 50 }, () => $"curve {content?.Curve}");
+        _log.Check("curve undo name", Undo.UndoActionName == "Curve Text", () => $"“{Undo.UndoActionName}”");
+        if (curved is null || content is null) return;
+        var arc = model.Services.TextMetrics.LayoutSize(content, curved.Frame.Width);
+        _log.Check("the box fits the arc", Math.Abs(arc.Width - curved.Frame.Width) < 0.5 && Math.Abs(arc.Height - curved.Frame.Height) < 0.5 &&
+                                          curved.Frame.Size != straight.Frame.Size,
+                   () => $"{curved.Frame} vs arc {arc.Width:0.#}×{arc.Height:0.#}, straight {straight.Frame}");
+        _log.Check("the box keeps its centre", curved.Center.DistanceTo(straight.Center) < 0.5, () => $"{curved.Center} vs {straight.Center}");
+        var handles = controller.Chrome()?.Handles ?? [];
+        _log.Check("curved text has corner handles only", handles.Count == 4 && handles.All(h => h.Handle.IsCorner()),
+                   () => string.Join(", ", handles.Select(h => h.Handle)));
+
+        gallery.BringIntoView();
+        await Pause(0.6);
+        await Snapshot(_window, "15-text-effects.png");
+
+        model.Undo();
+        _log.Check("undo straightens the text", E(text.Id)?.Frame == straight.Frame && (E(text.Id)?.Content as TextContent)?.IsCurved == false,
+                   () => $"{E(text.Id)?.Frame} vs {straight.Frame}");
+        model.Redo();
+        _log.Check("redo curves it again", E(text.Id)?.Frame == curved.Frame, () => $"{E(text.Id)?.Frame} vs {curved.Frame}");
+        await Pause(0.3);
+    }
+
+    /// The effect tiles in the gallery, in order.
+    static void CollectTiles(DependencyObject root, List<ChoiceToggle> tiles)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ChoiceToggle tile && AutomationProperties.GetName(tile).EndsWith("effect", StringComparison.Ordinal)) tiles.Add(tile);
+            else CollectTiles(child, tiles);
+        }
+    }
+
+    /// Presses the tile Narrator calls <paramref name="name"/> through its Toggle pattern.
+    static bool PressTile(IEnumerable<ChoiceToggle> tiles, string name) =>
+        tiles.FirstOrDefault(t => AutomationProperties.GetName(t) == name) is { } tile && Toggle(tile);
+
+    /// Toggles <paramref name="control"/> the way Narrator does. False if it has no Toggle pattern.
+    static bool Toggle(UIElement control)
+    {
+        if (UIElementAutomationPeer.CreatePeerForElement(control)?.GetPattern(PatternInterface.Toggle) is not IToggleProvider toggle) return false;
+        toggle.Toggle();
+        return true;
+    }
+
+    /// The canvas as drawn now: RGBA pixels at the viewport's device scale.
+    (byte[] Pixels, int Width, int Height) CanvasPixels()
+    {
+        using var image = EditorCanvas!.Painter.Snapshot();
+        var info = new SKImageInfo(image.Width, image.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        var pixels = new byte[info.BytesSize];
+        unsafe
+        {
+            fixed (byte* p = pixels)
+            {
+                if (!image.ReadPixels(info, (IntPtr)p, info.RowBytes, 0, 0)) return ([], 0, 0);
+            }
+        }
+        return (pixels, image.Width, image.Height);
+    }
+
+    /// How many pixels inside <paramref name="area"/> (design coordinates) clearly differ between
+    /// two canvas pictures. Only pixels inside both pictures are read; −1 if they don't match in size.
+    int ChangedPixels((byte[] Pixels, int Width, int Height) a, (byte[] Pixels, int Width, int Height) b, RectD area)
+    {
+        if (a.Width != b.Width || a.Height != b.Height || a.Pixels.Length == 0 || a.Pixels.Length != b.Pixels.Length) return -1;
+        var viewport = EditorCanvas!.Controller.Viewport;
+        var p0 = viewport.ToView(new PointD(area.MinX, area.MinY));
+        var p1 = viewport.ToView(new PointD(area.MaxX, area.MaxY));
+        double scale = viewport.DeviceScale;
+        int x0 = Math.Clamp((int)Math.Floor(Math.Min(p0.X, p1.X) * scale), 0, a.Width);
+        int x1 = Math.Clamp((int)Math.Ceiling(Math.Max(p0.X, p1.X) * scale), 0, a.Width);
+        int y0 = Math.Clamp((int)Math.Floor(Math.Min(p0.Y, p1.Y) * scale), 0, a.Height);
+        int y1 = Math.Clamp((int)Math.Ceiling(Math.Max(p0.Y, p1.Y) * scale), 0, a.Height);
+        int changed = 0;
+        for (int y = y0; y < y1; y++)
+        {
+            for (int x = x0; x < x1; x++)
+            {
+                int i = (y * a.Width + x) * 4;
+                if (Math.Abs(a.Pixels[i] - b.Pixels[i]) > 32 || Math.Abs(a.Pixels[i + 1] - b.Pixels[i + 1]) > 32 ||
+                    Math.Abs(a.Pixels[i + 2] - b.Pixels[i + 2]) > 32)
+                {
+                    changed++;
+                }
+            }
+        }
+        return changed;
     }
 
     async Task HandleResizesAsync()

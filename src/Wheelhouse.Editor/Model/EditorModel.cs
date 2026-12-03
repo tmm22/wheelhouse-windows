@@ -302,20 +302,41 @@ public sealed partial class EditorModel : ObservableObject
         _interactionChanged = false;
     }
 
-    /// Text boxes grow and shrink with their content.
+    /// Text boxes grow and shrink with their content. Curved text's box is its arc's own size,
+    /// kept centred where it was; text that has just been straightened goes back to one unwrapped
+    /// line (at most nine tenths of the artboard wide), also about the same centre. The Mac's
+    /// fitTextHeights.
     void FitTextHeights(Design design, Design old)
     {
         var oldById = new Dictionary<Guid, Element>();
         foreach (var element in old.Elements) oldById.TryAdd(element.Id, element);
+        var metrics = Services.TextMetrics;
         foreach (var element in design.Elements)
         {
             if (element.Content is not TextContent text) continue;
-            if (oldById.TryGetValue(element.Id, out var previous) && previous.Content == element.Content &&
-                previous.Frame.Width == element.Frame.Width)
+            oldById.TryGetValue(element.Id, out var previous);
+            if (previous is not null && previous.Content == element.Content && previous.Frame.Width == element.Frame.Width) continue;
+            if (text.IsCurved)
             {
+                var size = metrics.LayoutSize(text, element.Frame.Width);
+                if (Math.Abs(size.Width - element.Frame.Width) > 0.01 || Math.Abs(size.Height - element.Frame.Height) > 0.01)
+                {
+                    var center = element.Center;
+                    element.Frame = new RectD(element.Frame.Origin, size);
+                    element.Center = center;
+                }
                 continue;
             }
-            double height = Services.TextMetrics.LayoutSize(text, element.Frame.Width).Height;
+            if (previous?.Content is TextContent { IsCurved: true })
+            {
+                var natural = metrics.NaturalSize(text);
+                double width = Math.Min(natural.Width + text.FontSize * 0.5, Math.Max(design.Size.Width * 0.9, text.FontSize * 2));
+                var center = element.Center;
+                element.Frame = new RectD(element.Frame.Origin, new SizeD(width, metrics.LayoutSize(text, width).Height));
+                element.Center = center;
+                continue;
+            }
+            double height = metrics.LayoutSize(text, element.Frame.Width).Height;
             if (Math.Abs(height - element.Frame.Height) > 0.01)
             {
                 // Keep the top edge in place (in the element's rotated space).

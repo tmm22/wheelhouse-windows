@@ -6,6 +6,7 @@
         xmlns:shell="clr-namespace:Wheelhouse.Shell"
         xmlns:controls="clr-namespace:Wheelhouse.Controls"
         xmlns:editor="clr-namespace:Wheelhouse.Editor;assembly=Wheelhouse.Editor"
+        xmlns:core="clr-namespace:Wheelhouse.Core;assembly=Wheelhouse.Core"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=shell:EditorWindowViewModel}"
         Title="{Binding WindowTitle}"
@@ -104,6 +105,33 @@
                 <MenuItem Header="Rotate 90° _Right" Command="shell:EditorCommands.RotateRight" />
                 <Separator />
                 <MenuItem Header="{Binding LockTitle}" HeaderStringFormat="_{0}" Command="shell:EditorCommands.ToggleLock" />
+            </MenuItem>
+
+            <MenuItem Header="_Text">
+                <MenuItem Header="_Bold" Command="shell:EditorCommands.TextBold" IsChecked="{Binding TextFormat.IsBold, Mode=OneWay}" />
+                <MenuItem Header="_Italic" Command="shell:EditorCommands.TextItalic" IsChecked="{Binding TextFormat.IsItalic, Mode=OneWay}" />
+                <MenuItem Header="_Underline" Command="shell:EditorCommands.TextUnderline" IsChecked="{Binding TextFormat.IsUnderline, Mode=OneWay}" />
+                <MenuItem Header="Stri_kethrough" Command="shell:EditorCommands.TextStrikethrough" IsChecked="{Binding TextFormat.IsStrikethrough, Mode=OneWay}" />
+                <MenuItem Header="All Ca_ps" Command="shell:EditorCommands.TextAllCaps" IsChecked="{Binding TextFormat.IsUppercase, Mode=OneWay}" />
+                <Separator />
+                <MenuItem Header="Align _Left" Command="shell:EditorCommands.AlignTextLeft"
+                          IsChecked="{Binding TextFormat.Alignment, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static core:TextAlignment.Left}}" />
+                <MenuItem Header="Align C_entre" Command="shell:EditorCommands.AlignTextCenter"
+                          IsChecked="{Binding TextFormat.Alignment, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static core:TextAlignment.Center}}" />
+                <MenuItem Header="Align _Right" Command="shell:EditorCommands.AlignTextRight"
+                          IsChecked="{Binding TextFormat.Alignment, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static core:TextAlignment.Right}}" />
+                <MenuItem Header="_Justify" Command="shell:EditorCommands.JustifyText"
+                          IsChecked="{Binding TextFormat.Alignment, Mode=OneWay, Converter={StaticResource Equals}, ConverterParameter={x:Static core:TextAlignment.Justified}}" />
+                <Separator />
+                <MenuItem Header="Bi_gger" Command="shell:EditorCommands.TextBigger" />
+                <MenuItem Header="Sm_aller" Command="shell:EditorCommands.TextSmaller" />
+                <MenuItem Header="_Wider Letter Spacing" Command="shell:EditorCommands.TextWiderSpacing" />
+                <MenuItem Header="_Tighter Letter Spacing" Command="shell:EditorCommands.TextTighterSpacing" />
+                <MenuItem Header="_More Line Spacing" Command="shell:EditorCommands.TextMoreLineSpacing" />
+                <MenuItem Header="Less Li_ne Spacing" Command="shell:EditorCommands.TextLessLineSpacing" />
+                <Separator />
+                <MenuItem Header="{Binding TextFormat.CurveTitle}" HeaderStringFormat="_{0}" Command="shell:EditorCommands.TextCurve" />
+                <MenuItem Header="Remo_ve Effect" Command="shell:EditorCommands.TextRemoveEffect" />
             </MenuItem>
 
             <MenuItem Header="I_mage">

@@ -20,6 +20,9 @@ public sealed record NumberDisplay(int Decimals = 0, string Suffix = "", double 
     /// Degrees with one decimal ("12.5°").
     public static NumberDisplay Degrees { get; } = new(1, "°");
 
+    /// Whole degrees ("45°"), as the Mac's effect direction and gradient angle sliders show them.
+    public static NumberDisplay WholeDegrees { get; } = new(0, "°");
+
     /// A multiple with two decimals ("1.15×"), as the Mac's line height slider shows it.
     public static NumberDisplay Multiplier { get; } = new(2, "×");
 

@@ -4,7 +4,8 @@ using Wheelhouse.Editor.Panels;
 
 namespace Wheelhouse.Views.Inspector;
 
-/// The Text, Font and Colour & spacing sections for one text element (the Mac's TextInspector).
+/// The Text, Font, Colour & spacing, Text effects and Curve sections for one text element (the
+/// Mac's TextInspector).
 public partial class TextInspector : UserControl
 {
     public TextInspector()

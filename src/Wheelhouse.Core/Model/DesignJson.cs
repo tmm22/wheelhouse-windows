@@ -128,7 +128,28 @@ public static class DesignJson
         ("uppercase", Bool(t.Uppercase)),
         ("underline", Bool(t.Underline)),
         ("strikethrough", Bool(t.Strikethrough)),
-        ("outline", t.Outline is { } o ? WriteStroke(o) : null));
+        ("outline", t.Outline is { } o ? WriteStroke(o) : null),
+        ("effect", t.Effect is { } e ? WriteEffect(e) : null),
+        ("gradient", t.Gradient is { } g ? WriteGradient(g) : null),
+        ("curve", Num(t.Curve)));
+
+    /// Every number is written whichever style uses it (as the Mac's Codable does); colours only when set.
+    static JsonNode WriteEffect(TextEffect e) => Obj(
+        ("style", Str(e.Style.Raw())),
+        ("offset", Num(e.Offset)),
+        ("direction", Num(e.Direction)),
+        ("blur", Num(e.Blur)),
+        ("transparency", Num(e.Transparency)),
+        ("intensity", Num(e.Intensity)),
+        ("thickness", Num(e.Thickness)),
+        ("roundness", Num(e.Roundness)),
+        ("spread", Num(e.Spread)),
+        ("color", WriteColor(e.Color)),
+        ("secondColor", WriteColor(e.SecondColor)));
+
+    static JsonNode WriteGradient(TextGradient g) => Obj(
+        ("colors", new JsonArray(g.Colors.Select(WriteColor).ToArray())),
+        ("angle", Num(g.Angle)));
 
     static readonly (ShapeKind Kind, string Raw)[] ShapeKindNames =
     [
@@ -333,7 +354,51 @@ public static class DesignJson
         Underline = Bool(o, "underline", false),
         Strikethrough = Bool(o, "strikethrough", false),
         Outline = o["outline"] is JsonObject s ? ReadStroke(s) : null,
+        // An effect or gradient this version doesn't understand is dropped rather than failing the file.
+        Effect = Tolerant(o["effect"], ReadEffect),
+        Gradient = Tolerant(o["gradient"], ReadGradient) is { Colors.Count: >= 2 } gradient ? gradient : null,
+        Curve = Math.Clamp(Num(o, "curve", 0), -100, 100),
     };
+
+    /// Reads an optional part of the file, or null when it is missing or can't be read.
+    static T? Tolerant<T>(JsonNode? node, Func<JsonObject, T> read) where T : class
+    {
+        if (node is not JsonObject obj) return null;
+        try
+        {
+            return read(obj);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException or JsonException or KeyNotFoundException or ArgumentException or NullReferenceException)
+        {
+            return null;
+        }
+    }
+
+    /// Settings missing from the file get their defaults; every number is kept within its range.
+    static TextEffect ReadEffect(JsonObject o)
+    {
+        var raw = Req(o, "style").GetValue<string>();
+        var style = TextEffectStyleExtensions.FromRaw(raw) ?? throw new FormatException($"Unknown text effect {raw}");
+        double Setting(string key, double fallback, TextEffectControl control) => control.Clamp(Num(o, key, fallback));
+        return new TextEffect(style)
+        {
+            Offset = Setting("offset", 50, TextEffectControl.Offset),
+            Direction = Setting("direction", -45, TextEffectControl.Direction),
+            Blur = Setting("blur", 0, TextEffectControl.Blur),
+            Transparency = Setting("transparency", 0, TextEffectControl.Transparency),
+            Intensity = Setting("intensity", 50, TextEffectControl.Intensity),
+            Thickness = Setting("thickness", 50, TextEffectControl.Thickness),
+            Roundness = Setting("roundness", 50, TextEffectControl.Roundness),
+            Spread = Setting("spread", 50, TextEffectControl.Spread),
+            Color = OptColor(o, "color"),
+            SecondColor = OptColor(o, "secondColor"),
+        };
+    }
+
+    /// Up to five colours (more are dropped); at least two are needed, which the caller checks.
+    static TextGradient ReadGradient(JsonObject o) => new(
+        Req(o, "colors").AsArray().Select(c => ReadColor(c!)).ToList().Take(TextGradient.MaximumColors),
+        Num(o, "angle", 0));
 
     static ShapeContent ReadShape(JsonObject o)
     {

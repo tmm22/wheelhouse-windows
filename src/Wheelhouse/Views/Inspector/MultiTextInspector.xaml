@@ -1,4 +1,4 @@
-<!-- Font and colour for every text element in a multiple selection (the Mac's MultiTextInspector). -->
+<!-- Font, colour and text effect for every text element in a multiple selection (the Mac's MultiTextInspector). -->
 <UserControl x:Class="Wheelhouse.Views.Inspector.MultiTextInspector"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -6,6 +6,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Wheelhouse.Controls"
              xmlns:panels="clr-namespace:Wheelhouse.Editor.Panels;assembly=Wheelhouse.Editor"
+             xmlns:local="clr-namespace:Wheelhouse.Views.Inspector"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=panels:MultiTextViewModel}"
              Focusable="False" IsTabStop="False">
@@ -25,5 +26,7 @@
                 <controls:ColorRow Label="Text colour" Color="{Binding TextColor}" />
             </StackPanel>
         </Border>
+
+        <local:TextEffectsGallery DataContext="{Binding Effects}" />
     </StackPanel>
 </UserControl>

@@ -58,7 +58,8 @@ sealed class FakeClock : TimeProvider
 }
 
 /// Text metrics with simple, predictable numbers: every character is half the font size wide,
-/// lines are font size × line height tall, and words wrap at the box width.
+/// lines are font size × line height tall, and words wrap at the box width. Curved text, as in
+/// Core, gets a box of its own whatever the width: narrower and taller the more it bends.
 sealed class FakeTextMetrics : ITextMetrics
 {
     public HashSet<string> InstalledFamilies { get; } = ["Segoe UI", "Georgia", "Consolas", "Bahnschrift", "Arial"];
@@ -68,11 +69,20 @@ sealed class FakeTextMetrics : ITextMetrics
     public SizeD NaturalSize(TextContent content)
     {
         var lines = content.DisplayText.Split('\n');
-        return new SizeD(lines.Max(l => l.Length) * content.FontSize * 0.5, lines.Length * LineHeight(content));
+        var straight = new SizeD(lines.Max(l => l.Length) * content.FontSize * 0.5, lines.Length * LineHeight(content));
+        return content.IsCurved ? ArcSize(content, straight) : straight;
+    }
+
+    /// The box of curved text: 30% narrower and that much taller at Curve ±100.
+    public static SizeD ArcSize(TextContent content, SizeD straight)
+    {
+        double bend = 0.3 * Math.Abs(content.Curve) / 100;
+        return new SizeD(Math.Ceiling(straight.Width * (1 - bend)), Math.Ceiling(straight.Height + straight.Width * bend));
     }
 
     public SizeD LayoutSize(TextContent content, double width)
     {
+        if (content.IsCurved) return NaturalSize(content);
         double charWidth = content.FontSize * 0.5;
         int lines = 0;
         double widest = 0;

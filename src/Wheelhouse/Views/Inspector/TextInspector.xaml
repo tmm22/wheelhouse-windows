@@ -1,5 +1,6 @@
 <!--
-    Text, font, style, colour, spacing and outline of one text element (the Mac's TextInspector).
+    Text, font, style, colour and spacing, gradient, text effects and curve of one text element
+    (the Mac's TextInspector).
 -->
 <UserControl x:Class="Wheelhouse.Views.Inspector.TextInspector"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -91,14 +92,54 @@
         <TextBlock Text="Colour &amp; spacing" Style="{StaticResource PanelSectionTitle}" />
         <Border Style="{StaticResource PanelCard}">
             <StackPanel>
-                <controls:ColorRow Label="Text colour" Color="{Binding TextColor}" />
-                <controls:ValueSlider Label="Letter spacing" Value="{Binding LetterSpacing}" Minimum="-10" Maximum="60" />
-                <controls:ValueSlider Label="Line height" Value="{Binding LineHeight}" Minimum="0.6" Maximum="3"
+                <controls:ColorRow Label="{Binding TextColorLabel}" Color="{Binding TextColor}" />
+                <CheckBox Content="Gradient" IsChecked="{Binding HasGradient}" Style="{StaticResource PanelCheckBox}"
+                          ToolTip="Fill the letters with two or more colours" />
+                <StackPanel Visibility="{Binding HasGradient, Converter={StaticResource PanelVisible}}" AutomationProperties.Name="Gradient">
+                    <ItemsControl ItemsSource="{Binding GradientStops}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type panels:GradientStopItem}">
+                                <DockPanel>
+                                    <controls:IconButton DockPanel.Dock="Right" Glyph="{x:Static controls:PanelGlyphs.Remove}" Help="{Binding RemoveHelp}"
+                                                         Command="{Binding RemoveCommand}" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                         Visibility="{Binding CanRemove, Converter={StaticResource PanelVisible}}" />
+                                    <controls:ColorRow Label="{Binding Label}" Color="{Binding Color}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <UniformGrid Columns="2" Margin="0,4,0,0">
+                        <controls:ToolButton Title="Add colour" Glyph="{x:Static controls:PanelGlyphs.Add}" Command="{Binding AddGradientColorCommand}"
+                                             IsEnabled="{Binding CanAddGradientColor}" ToolTip="Add a colour after the last (up to five)" Margin="0,0,4,0" />
+                        <controls:ToolButton Title="Reverse" Glyph="{x:Static controls:PanelGlyphs.Swap}" Command="{Binding ReverseGradientCommand}"
+                                             ToolTip="Run the colours the other way" />
+                    </UniformGrid>
+                    <controls:ValueSlider Label="Angle" Value="{Binding GradientAngle}" Minimum="0" Maximum="360" Step="1"
+                                          Display="{x:Static local:InspectorFormats.WholeDegrees}" />
+                </StackPanel>
+                <controls:ValueSlider Label="Letter spacing" Value="{Binding LetterSpacing}" Minimum="{Binding MinLetterSpacing}" Maximum="{Binding MaxLetterSpacing}" />
+                <controls:ValueSlider Label="Line height" Value="{Binding LineHeight}" Minimum="0.5" Maximum="3"
                                       Display="{x:Static local:InspectorFormats.Multiplier}" />
-                <CheckBox Content="Outline" IsChecked="{Binding HasOutline}" Style="{StaticResource PanelCheckBox}" />
-                <StackPanel Visibility="{Binding HasOutline, Converter={StaticResource PanelVisible}}">
-                    <controls:ColorRow Label="Outline colour" Color="{Binding OutlineColor}" />
+                <!-- The older, exact-width outline: shown only for text that has one (new outlines are a text effect). -->
+                <StackPanel Visibility="{Binding HasOlderOutline, Converter={StaticResource PanelVisible}}">
+                    <controls:ColorRow Label="Outline (older style)" Color="{Binding OutlineColor}" />
                     <controls:ValueSlider Label="Outline width" Value="{Binding OutlineWidth}" Minimum="0.5" Maximum="{Binding MaxOutlineWidth}" />
+                    <Button Content="Remove older outline" Command="{Binding RemoveOutlineCommand}" Style="{StaticResource PanelWideButton}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <local:TextEffectsGallery x:Name="EffectsGallery" DataContext="{Binding Effects}" />
+
+        <TextBlock Text="Curve" Style="{StaticResource PanelSectionTitle}" />
+        <Border Style="{StaticResource PanelCard}">
+            <StackPanel>
+                <CheckBox Content="Curve text" IsChecked="{Binding IsCurved}" Style="{StaticResource PanelCheckBox}"
+                          ToolTip="Bend the text into an arc" />
+                <StackPanel Visibility="{Binding IsCurved, Converter={StaticResource PanelVisible}}">
+                    <controls:ValueSlider Label="Curve" Value="{Binding Curve}" Minimum="-100" Maximum="100" Step="1"
+                                          Display="{x:Static local:InspectorFormats.Whole}" />
+                    <TextBlock Text="Positive arches up, negative curves down." Style="{StaticResource PanelCaption}" />
                 </StackPanel>
             </StackPanel>
         </Border>

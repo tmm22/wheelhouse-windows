@@ -51,6 +51,9 @@ public sealed class EditorWindowViewModel : ObservableObject
     /// "Crop", or "Done Cropping" while an image is being cropped on the canvas.
     public string CropTitle => Model.CroppingImageId is not null ? "Done Cropping" : "Crop";
 
+    /// The Text menu's check marks and Curve title, for the text it acts on.
+    public TextFormatState TextFormat => Model.TextFormat;
+
     /// Artboard size in the design's unit, e.g. "210 × 297 mm".
     public string CanvasSizeText
     {
@@ -86,10 +89,15 @@ public sealed class EditorWindowViewModel : ObservableObject
                 OnPropertyChanged(nameof(CanvasSizeText));
                 OnPropertyChanged(nameof(SelectionText));
                 OnPropertyChanged(nameof(LockTitle));
+                OnPropertyChanged(nameof(TextFormat));
                 break;
             case nameof(EditorModel.Selection):
                 OnPropertyChanged(nameof(SelectionText));
                 OnPropertyChanged(nameof(LockTitle));
+                OnPropertyChanged(nameof(TextFormat));
+                break;
+            case nameof(EditorModel.EditingTextId):
+                OnPropertyChanged(nameof(TextFormat));
                 break;
             case nameof(EditorModel.CroppingImageId):
                 OnPropertyChanged(nameof(CropTitle));

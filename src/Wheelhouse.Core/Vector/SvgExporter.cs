@@ -17,7 +17,9 @@ public sealed record SvgExportOptions
 /// Writes designs as standalone SVG 1.1 files, sized in real-world units (mm/in… from the design's
 /// unit) so cutters get the right size. Shadows become filters, image crops and rounded corners clip
 /// paths, cut-out images are embedded with their mask applied, and text is written either as glyph
-/// outlines or as editable <c>&lt;text&gt;</c> with one <c>&lt;tspan&gt;</c> per laid-out line.
+/// outlines or as editable <c>&lt;text&gt;</c> with one <c>&lt;tspan&gt;</c> per laid-out line. Each
+/// layer of a text effect becomes a path of its own (blurred with a filter, gradients as
+/// <c>&lt;linearGradient&gt;</c>); curved text is always written as paths.
 public static class SvgExporter
 {
     public static string Export(Design design, SvgExportOptions? options = null) =>
@@ -143,13 +145,70 @@ public static class SvgExporter
         {
             if (text.DisplayText.Length == 0) return [];
             var layout = new TextLayout(text, width);
-            if (options.TextAsOutlines)
+            var lines = new List<string>();
+            foreach (var layer in TextEffectRecipe.Layers(text))
             {
-                var attrs = Paint("fill", text.Color);
-                if (text.Outline is { Width: > 0 } outline) attrs += StrokeAttributes(outline);
-                using var outlinePath = layout.OutlinePath();
-                return [$"<path d=\"{PathData.FromSKPath(outlinePath).SvgString()}\"{attrs}/>"];
+                // Straight text without effects on it stays editable text when asked to.
+                if (!options.TextAsOutlines && layer.IsText && layout.Arc is null && layer.Offset == PointD.Zero && layer.Blur == 0)
+                    lines.AddRange(LiveText(text, layout, layer));
+                else
+                    lines.Add(TextLayerPath(layout, layer));
             }
+            return lines;
+        }
+
+        /// One text layer as a path: a copy of the letters (or the background), painted, moved,
+        /// blurred and faded as the layer says.
+        string TextLayerPath(TextLayout layout, TextPaintLayer layer)
+        {
+            var path = layout.LayerShape(layer);
+            var paint = layout.Resolve(layer.Paint);
+            string attrs;
+            if (layer.Blur > 0)
+            {
+                var id = NextId("blur-");
+                var region = path.Bounds.ToRectD().InsetBy(-layer.Blur * 2, -layer.Blur * 2);
+                defs.Add($"<filter id=\"{id}\" filterUnits=\"userSpaceOnUse\" x=\"{N(region.MinX)}\" y=\"{N(region.MinY)}\" "
+                    + $"width=\"{N(region.Width)}\" height=\"{N(region.Height)}\" color-interpolation-filters=\"sRGB\">"
+                    + $"<feGaussianBlur stdDeviation=\"{N(layer.Blur / 2)}\"/></filter>");
+                attrs = Paint("fill", paint.FirstColor) + $" filter=\"url(#{id})\"";
+            }
+            else
+            {
+                attrs = TextPaint("fill", paint, layout);
+            }
+            if (layer.IsText && layer.Fill && !(layer.StrokeWidth > 0) && layout.Content.Outline is { Width: > 0 } outline)
+            {
+                attrs += StrokeAttributes(outline);
+            }
+            if (layer.Opacity < 1) attrs += $" opacity=\"{N(layer.Opacity)}\"";
+            if (layer.Offset != PointD.Zero) attrs += $" transform=\"translate({N(layer.Offset.X)} {N(layer.Offset.Y)})\"";
+            return $"<path d=\"{PathData.FromSKPath(path).SvgString()}\"{attrs}/>";
+        }
+
+        /// A colour, or a gradient across the letters (added to the definitions).
+        string TextPaint(string attribute, ResolvedTextPaint paint, TextLayout layout)
+        {
+            if (paint.Gradient is not { } gradient) return Paint(attribute, paint.Color);
+            var id = NextId("gradient-");
+            var (start, end) = gradient.Endpoints(layout.GradientBox);
+            var def = new StringBuilder($"<linearGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{N(start.X)}\" y1=\"{N(start.Y)}\" "
+                + $"x2=\"{N(end.X)}\" y2=\"{N(end.Y)}\">");
+            var locations = gradient.Locations;
+            for (int i = 0; i < gradient.Colors.Count && i < locations.Count; i++)
+            {
+                var color = gradient.Colors[i];
+                def.Append($"<stop offset=\"{N(locations[i])}\" stop-color=\"{color.HexString}\"");
+                if (color.Alpha < 1) def.Append($" stop-opacity=\"{N(color.Alpha)}\"");
+                def.Append("/>");
+            }
+            defs.Add(def.Append("</linearGradient>").ToString());
+            return $" {attribute}=\"url(#{id})\"";
+        }
+
+        /// The text itself as an SVG &lt;text&gt; (straight text only), one &lt;tspan&gt; per line.
+        List<string> LiveText(TextContent text, TextLayout layout, TextPaintLayer layer)
+        {
             var typeface = layout.Font.Typeface ?? FontResolver.Typeface(text);
             var family = typeface.FamilyName;
             var textAttrs = $" font-family=\"{Escape(family)}\" font-size=\"{N(text.FontSize)}\"";
@@ -157,11 +216,18 @@ public static class SvgExporter
             if (weight != 400) textAttrs += $" font-weight=\"{weight.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"";
             if (FontResolver.IsItalic(typeface)) textAttrs += " font-style=\"italic\"";
             if (text.LetterSpacing != 0) textAttrs += $" letter-spacing=\"{N(text.LetterSpacing)}\"";
-            textAttrs += Paint("fill", text.Color);
-            if (text.Outline is { Width: > 0 } textOutline)
+            var paint = layout.Resolve(layer.Paint);
+            textAttrs += layer.Fill ? TextPaint("fill", paint, layout) : " fill=\"none\"";
+            if (layer.StrokeWidth > 0)
+            {
+                textAttrs += TextPaint("stroke", paint, layout)
+                    + $" stroke-width=\"{N(layer.StrokeWidth)}\" stroke-linejoin=\"round\" stroke-linecap=\"round\"";
+            }
+            else if (text.Outline is { Width: > 0 } textOutline)
             {
                 textAttrs += StrokeAttributes(textOutline) + " paint-order=\"stroke\"";
             }
+            if (layer.Opacity < 1) textAttrs += $" opacity=\"{N(layer.Opacity)}\"";
             var decorations = new List<string>();
             if (text.Underline) decorations.Add("underline");
             if (text.Strikethrough) decorations.Add("line-through");

@@ -11,12 +11,14 @@ public sealed record Choice<T>(T Value, string Title);
 
 // MARK: - Text
 
-/// Text, font, style, colour, spacing and outline of one text element (the Mac's TextInspector).
+/// Text, font, style, colour and spacing, gradient, text effects and curve of one text element
+/// (the Mac's TextInspector).
 public sealed class TextInspectorViewModel : ElementInspectorViewModel
 {
     readonly IFontCatalog _fonts;
     IReadOnlyList<FontFaceOption> _faces = [];
     (string Family, string Face)? _facesFor;
+    IReadOnlyList<GradientStopItem> _gradientStops = [];
 
     public TextInspectorViewModel(EditorModel model, IFontCatalog fonts) : base(model)
     {
@@ -33,7 +35,14 @@ public sealed class TextInspectorViewModel : ElementInspectorViewModel
         ToggleUppercaseCommand = new RelayCommand(() => WithId(Model.ToggleUppercase));
         AlignCommand = new RelayCommand<TextAlignment>(a => WithId(id => Model.SetTextAlignment(id, a)));
         CommonSizeCommand = new RelayCommand<double>(size => WithId(id => Model.SetFontSize(id, size, coalesce: false)));
+        RemoveOutlineCommand = new RelayCommand(() => WithId(id => Model.SetTextOutlineEnabled(id, false)));
+        AddGradientColorCommand = new RelayCommand(() => Model.AddGradientColor(Ids));
+        ReverseGradientCommand = new RelayCommand(() => Model.ReverseGradient(Ids));
+        Effects = new TextEffectsViewModel(model);
     }
+
+    /// The element, for the styling commands (which otherwise act on the model's text targets).
+    IReadOnlyCollection<Guid> Ids => Element is { } element ? [element.Id] : [];
 
     TextContent? Text => Element?.Content as TextContent;
 
@@ -46,6 +55,12 @@ public sealed class TextInspectorViewModel : ElementInspectorViewModel
     public ICommand ToggleUppercaseCommand { get; }
     public ICommand AlignCommand { get; }
     public ICommand CommonSizeCommand { get; }
+    public ICommand RemoveOutlineCommand { get; }
+    public ICommand AddGradientColorCommand { get; }
+    public ICommand ReverseGradientCommand { get; }
+
+    /// The Text effects section.
+    public TextEffectsViewModel Effects { get; }
 
     internal override void Refresh()
     {
@@ -57,6 +72,11 @@ public sealed class TextInspectorViewModel : ElementInspectorViewModel
             _facesFor = key;
         }
         FontPicker.CurrentFamily = Text?.FontFamily ?? "";
+        // One row per gradient colour: made again only when the number of colours changes.
+        int stops = Text?.Gradient?.Colors.Count ?? 0;
+        if (stops != _gradientStops.Count) _gradientStops = Enumerable.Range(0, stops).Select(i => new GradientStopItem(this, i)).ToList();
+        else foreach (var stop in _gradientStops) stop.Refresh();
+        Effects.Show(Element);
         base.Refresh();
     }
 
@@ -127,11 +147,19 @@ public sealed class TextInspectorViewModel : ElementInspectorViewModel
     public bool IsAlignedRight => Alignment == TextAlignment.Right;
     public bool IsJustified => Alignment == TextAlignment.Justified;
 
+    /// The text colour. With a gradient it is the gradient's first colour, and changes both.
     public RGBAColor TextColor
     {
         get => Text?.Color ?? RGBAColor.Black;
-        set => WithId(id => Model.SetTextColor(id, value));
+        set
+        {
+            if (HasGradient) SetGradientColor(value, 0);
+            else WithId(id => Model.SetTextColor(id, value));
+        }
     }
+
+    /// "Text colour", or "Text colour (first gradient colour)".
+    public string TextColorLabel => HasGradient ? "Text colour (first gradient colour)" : "Text colour";
 
     public double LetterSpacing
     {
@@ -139,20 +167,54 @@ public sealed class TextInspectorViewModel : ElementInspectorViewModel
         set => WithId(id => Model.SetLetterSpacing(id, value));
     }
 
+    /// The letter spacing slider runs from −0.2 to 0.8 × the font size (wider when the text is
+    /// already spaced further); the model keeps points.
+    public double MinLetterSpacing => Math.Min(LetterSpacing, EditorModel.LetterSpacingRange(Text?.FontSize ?? 0).Minimum);
+    public double MaxLetterSpacing => Math.Max(LetterSpacing, EditorModel.LetterSpacingRange(Text?.FontSize ?? 0).Maximum);
+
     public double LineHeight
     {
         get => Text?.LineHeight ?? 1.15;
         set => WithId(id => Model.SetLineHeight(id, value));
     }
 
-    public bool HasOutline
+    // MARK: Gradient
+
+    /// Fill the letters with two or more colours (starting from the text colour).
+    public bool HasGradient
     {
-        get => Text?.Outline is not null;
+        get => Text?.Gradient is not null;
         set
         {
-            if (value != HasOutline) WithId(id => Model.SetTextOutlineEnabled(id, value));
+            if (value != HasGradient) Model.SetGradient(value, Ids);
         }
     }
+
+    /// One row per gradient colour.
+    public IReadOnlyList<GradientStopItem> GradientStops => _gradientStops;
+
+    /// Up to five colours.
+    public bool CanAddGradientColor => Text?.Gradient is { Colors.Count: < TextGradient.MaximumColors };
+
+    /// Degrees clockwise from left-to-right.
+    public double GradientAngle
+    {
+        get => Text?.Gradient?.Angle ?? 0;
+        set => Model.SetGradientAngle(value, Ids);
+    }
+
+    internal RGBAColor GradientColor(int index) =>
+        Text?.Gradient is { } gradient && index < gradient.Colors.Count ? gradient.Colors[index] : RGBAColor.Black;
+
+    internal void SetGradientColor(RGBAColor color, int index) => Model.SetGradientColor(color, index, Ids);
+
+    internal void RemoveGradientColor(int index) => Model.RemoveGradientColor(index, Ids);
+
+    // MARK: Older outline
+
+    /// The older, exact-width outline over the letters' edges (new outlines are a text effect):
+    /// shown only for text that already has one, so it can be changed or removed.
+    public bool HasOlderOutline => Text?.Outline is not null;
 
     public RGBAColor OutlineColor
     {
@@ -168,6 +230,26 @@ public sealed class TextInspectorViewModel : ElementInspectorViewModel
 
     /// The outline slider goes up to a quarter of the font size (at least 20).
     public double MaxOutlineWidth => Math.Max(20, (Text?.FontSize ?? 0) / 4);
+
+    // MARK: Curve
+
+    /// Bends the text into an arc (turning it on starts at 50).
+    public bool IsCurved
+    {
+        get => Text?.IsCurved == true;
+        set
+        {
+            if (value != IsCurved) Model.SetCurve(value ? 50 : 0, Ids);
+        }
+    }
+
+    /// −100…100: positive arches up, negative curves down. The slider never lands on 0 (that would
+    /// straighten the text, which the switch above does).
+    public double Curve
+    {
+        get => Text?.Curve ?? 0;
+        set => Model.SetCurve(Math.Abs(value) < 1 ? (value < 0 ? -1 : 1) : Math.Round(value), Ids);
+    }
 }
 
 /// Font and colour for every text element in a multiple selection (the Mac's MultiTextInspector).
@@ -179,9 +261,13 @@ public sealed class MultiTextViewModel : InspectorSectionViewModel
     public MultiTextViewModel(EditorModel model, IFontCatalog fonts) : base(model)
     {
         FontPicker = new FontPickerViewModel(fonts, model.Preferences) { Picked = Model.SetSelectedFontFamily };
+        Effects = new TextEffectsViewModel(model);
     }
 
     public FontPickerViewModel FontPicker { get; }
+
+    /// The effects gallery for every selected text ("Text effects (3)").
+    public TextEffectsViewModel Effects { get; }
 
     internal void Show(IReadOnlyList<Element> elements)
     {
@@ -189,6 +275,7 @@ public sealed class MultiTextViewModel : InspectorSectionViewModel
         _first = texts.FirstOrDefault();
         _count = texts.Count;
         FontPicker.CurrentFamily = _first?.FontFamily ?? "";
+        Effects.ShowMany(texts);
         Refresh();
     }
 

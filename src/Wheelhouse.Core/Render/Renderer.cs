@@ -86,10 +86,13 @@ public static class Renderer
     }
 
     /// Whether <see cref="RenderOptions.FlattenEffectsScale"/> draws this element as an image:
-    /// it is translucent, casts a shadow, or is text with colour (emoji) glyphs.
+    /// it is translucent, casts a shadow, or is text with colour (emoji) glyphs, a gradient, or an
+    /// effect with soft or see-through layers.
     internal static bool NeedsFlattening(Element element) =>
         element.Opacity < 1 || element.Shadow is not null ||
-        (element.Content is TextContent text && new TextLayout(text, Math.Abs(element.Frame.Width)).HasColorGlyphs);
+        (element.Content is TextContent text &&
+         (text.Gradient is not null || TextEffectRecipe.Layers(text).Any(l => l.Blur > 0 || l.Opacity < 1) ||
+          new TextLayout(text, Math.Abs(element.Frame.Width)).HasColorGlyphs));
 
     /// Longest side of the image an element is flattened into; larger elements get a lower resolution.
     const int MaxFlattenedSide = 8192;
@@ -220,7 +223,7 @@ public static class Renderer
     }
 
     /// A stroke paint configured like the Mac's Renderer.apply(_:to:) (miter limit 10, dashes from 0).
-    static SKPaint StrokePaint(Stroke stroke, float opacity = 1)
+    internal static SKPaint StrokePaint(Stroke stroke, float opacity = 1)
     {
         var paint = new SKPaint
         {

@@ -70,6 +70,12 @@ public class ModelJsonTests
         var design = Design.Decode(macBytes);
         var ours = JsonNode.Parse(design.Encode());
         var theirs = JsonNode.Parse(macBytes);
+        // The file is from before curved text: the Mac now writes "curve": 0 on every text, as we do.
+        foreach (var text in ours!["elements"]!.AsArray().Select(e => e!["content"]!["text"]).OfType<JsonObject>())
+        {
+            Assert.Equal(0, text["curve"]!.GetValue<double>());
+            text.Remove("curve");
+        }
         Assert.True(JsonNode.DeepEquals(ours, theirs), "Re-encoded document differs from the Mac's");
         // Keys are sorted like Swift's JSONEncoder(.sortedKeys).
         var keys = ours!.AsObject().Select(p => p.Key).ToList();

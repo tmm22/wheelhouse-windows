@@ -36,6 +36,26 @@ public sealed class CanvasTextSession
     /// Its text style: font, size, colour, alignment, spacing.
     public TextContent? Content => Element?.Content as TextContent;
 
+    /// Where the text box goes, in design coordinates (turned with the element about its centre):
+    /// the element's own box, or for curved text, the text straight on natural-width lines centred
+    /// on the element. Curved text is typed straight and curves again when editing ends, as on the
+    /// Mac (CanvasView.editorFrame).
+    public RectD? EditorFrame
+    {
+        get
+        {
+            if (Element is not { } element || Content is not { } content) return null;
+            if (!content.IsCurved) return element.Frame;
+            var straight = (TextContent)content.Copy();
+            straight.Curve = 0;
+            var metrics = _model.Services.TextMetrics;
+            double width = metrics.NaturalSize(straight).Width + content.FontSize * 0.5;
+            double height = metrics.LayoutSize(straight, width).Height;
+            var center = element.Center;
+            return new RectD(center.X - width / 2, center.Y - height / 2, width, height);
+        }
+    }
+
     /// Raised when the model is about to end editing: the host should hand over any text it is
     /// still holding (for example an unfinished IME composition) by calling <see cref="SetText"/>.
     public event EventHandler? CommitRequested;

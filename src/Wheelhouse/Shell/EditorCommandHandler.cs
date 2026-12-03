@@ -105,6 +105,26 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
             Model.Nudge(nudge.Dx * step, nudge.Dy * step);
         }, p => p is Nudge && HasUnlockedSelection);
 
+        // Text (the text being edited, or every selected text that isn't locked)
+        bool HasText() => Model.HasTextTargets;
+        Do(EditorCommands.TextBold, Model.ToggleTextBold, HasText);
+        Do(EditorCommands.TextItalic, Model.ToggleTextItalic, HasText);
+        Do(EditorCommands.TextUnderline, Model.ToggleTextUnderline, HasText);
+        Do(EditorCommands.TextStrikethrough, Model.ToggleTextStrikethrough, HasText);
+        Do(EditorCommands.TextAllCaps, Model.ToggleTextUppercase, HasText);
+        Do(EditorCommands.AlignTextLeft, () => Model.SetTextAlignment(Core.TextAlignment.Left), HasText);
+        Do(EditorCommands.AlignTextCenter, () => Model.SetTextAlignment(Core.TextAlignment.Center), HasText);
+        Do(EditorCommands.AlignTextRight, () => Model.SetTextAlignment(Core.TextAlignment.Right), HasText);
+        Do(EditorCommands.JustifyText, () => Model.SetTextAlignment(Core.TextAlignment.Justified), HasText);
+        Do(EditorCommands.TextBigger, () => Model.StepFontSize(up: true), HasText);
+        Do(EditorCommands.TextSmaller, () => Model.StepFontSize(up: false), HasText);
+        Do(EditorCommands.TextWiderSpacing, () => Model.StepLetterSpacing(up: true), HasText);
+        Do(EditorCommands.TextTighterSpacing, () => Model.StepLetterSpacing(up: false), HasText);
+        Do(EditorCommands.TextMoreLineSpacing, () => Model.StepLineHeight(up: true), HasText);
+        Do(EditorCommands.TextLessLineSpacing, () => Model.StepLineHeight(up: false), HasText);
+        Do(EditorCommands.TextCurve, Model.ToggleCurve, HasText);
+        Do(EditorCommands.TextRemoveEffect, () => Model.SetTextEffect(null), () => Model.TextFormat.HasEffect);
+
         // Image
         Do(EditorCommands.Crop, () =>
         {
@@ -276,6 +296,9 @@ public sealed class EditorCommandHandler(EditorWindow window, EditorWindowViewMo
         "• While you drag, distances to nearby elements appear. Gaps that match another gap snap into place, so things stay evenly spaced.\n" +
         "• Ctrl+mouse wheel or pinching zooms; the middle button or Space-drag moves the view.\n" +
         "• Double-click a photo (or press Enter or Ctrl+Shift+X) to crop it: drag the corners or edges, drag the photo to move it, and press Enter when done.\n" +
+        "• Text effects (Shadow, Outline, Neon and more), Curve and gradient colours are in the inspector when text is selected.\n" +
+        "• Text shortcuts (Text menu): Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Alt+Shift+5 strikethrough, Ctrl+Shift+K all caps, " +
+        "Alt+Shift+L/C/R/J alignment, Ctrl+Shift+> and < size, Ctrl+Alt+. and , letter spacing, Ctrl+Alt+Up and Down line spacing.\n" +
         "• Remove Background works entirely on this PC. Refine a cut-out in Cut-out Studio (Ctrl+Alt+B).\n" +
         "• Files saved into your logo folder appear in the Brand panel automatically.\n" +
         "• Every action is in the menus: press Alt to reach them from the keyboard.",
